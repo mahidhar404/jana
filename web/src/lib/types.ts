@@ -1,0 +1,336 @@
+/**
+ * The API surface, typed.
+ *
+ * Fifteen exercise shapes differ from one another by a single key, and the old
+ * JavaScript client had no way to say so — `api.grammar` was even defined twice,
+ * the second definition silently shadowing the first for the whole life of the
+ * file. Discriminated unions turn "which field does Teil 4 carry?" from a
+ * runtime surprise into a compile error.
+ */
+
+// ---------------------------------------------------------------- primitives
+
+/** Grammatical gender. Drives colour everywhere a noun is shown. */
+export type Gender = "der" | "die" | "das";
+
+/** FSRS grade. The numbers are the protocol and are recorded in the event log. */
+export const Grade = { Again: 1, Hard: 2, Good: 3, Easy: 4 } as const;
+export type Grade = (typeof Grade)[keyof typeof Grade];
+
+export type Modul = "lesen" | "hoeren" | "schreiben" | "sprechen";
+export type GrammarShape = "cloze" | "transform" | "choose" | "order";
+
+/** Where a German string came from. Shown to the learner: unvalidated German
+ *  must never look identical to validated German. */
+export type Provenance = "remote" | "local" | "template" | "corpus";
+
+// ------------------------------------------------------------------- session
+
+export interface Stats {
+  items: number;
+  tracked: number;
+  due: number;
+  attempts: number;
+  sessions: number;
+  exam_date: string;
+  predicted_items_on_exam_day: number;
+  strong_on_exam_day: number;
+}
+
+export interface AppState {
+  session_id: string | null;
+  question: unknown | null;
+  progress: unknown | null;
+  done: boolean;
+  stats: Stats;
+}
+
+export interface Health {
+  ollama: boolean;
+  local_model: string;
+  deepseek: boolean;
+  deepseek_keys: number;
+  remote_model: string;
+  telemetry: Record<string, { n: number; fail: number; p50_ms: number; p95_ms: number }>;
+}
+
+// --------------------------------------------------------------------- story
+
+export interface StoryTurn {
+  speaker: "npc" | "learner";
+  de: string;
+  en: string;
+  correction: string;
+  learner_input: string;
+  input_lang: string;
+  ord: number;
+  provenance: Provenance;
+  validated: boolean;
+  new_words: string[];
+}
+
+export interface Story {
+  day_number: number;
+  title: string;
+  setting: string;
+  npc: string;
+  theme: string;
+  status: "open" | "complete";
+  turns: StoryTurn[];
+  turns_used: number;
+  turns_target: number;
+  complete: boolean;
+}
+
+export interface SpeakResult {
+  turn: StoryTurn;
+  day_number: number;
+  turns_used: number;
+  turns_target: number;
+  complete?: boolean;
+  correction?: string;
+}
+
+// ---------------------------------------------------------------- vocabulary
+
+export interface Word {
+  lemma: string;
+  en: string | null;
+  gender: Gender | null;
+  pos: string | null;
+  note: string | null;
+  parts?: string | null;
+  plural?: string | null;
+  principal_parts?: string | null;
+  cefr_level?: string | null;
+  cefr?: string | null;
+  found?: boolean;
+  word?: string;
+}
+
+export interface Flashcard {
+  item_id: number;
+  lemma: string;
+  en: string | null;
+  gender: Gender | null;
+  glyph: string | null;
+  context_de: string | null;
+  context_en: string | null;
+  rung: number;
+  stability_days: number | null;
+}
+
+// ------------------------------------------------------------------- grammar
+
+export interface GrammarPoint {
+  id: number;
+  name: string;
+  level: string;
+  description: string;
+  rank: number;
+  requires: string | null;
+  lesson: { section: string; course: string } | null;
+  reps: number;
+  lapses: number;
+  stability_days: number;
+  due_at: string | null;
+  locked: boolean;
+  started: boolean;
+}
+
+/** The four drill shapes. `answer` is never sent to the browser for the shapes
+ *  the learner types — grading is server-side and a test enforces it. */
+export interface ClozeBody { sentence: string; answer?: string; why?: string }
+export interface TransformBody {
+  sentence: string; instruction_de: string; instruction_en: string;
+  answer?: string; why?: string;
+}
+export interface ChooseBody { sentence?: string; options: string[]; answer?: string; why?: string }
+export interface OrderBody { words: string[]; answer?: string; why?: string }
+
+export interface GrammarTask {
+  point: GrammarPoint;
+  exercise_id: number | null;
+  body: Partial<{
+    cloze: ClozeBody;
+    transform: TransformBody;
+    choose: ChooseBody;
+    order: OrderBody;
+  }>;
+}
+
+export interface GrammarResult {
+  correct: boolean;
+  expected: string;
+  note?: string;
+  due_at?: string;
+  stability_days?: number;
+}
+
+// --------------------------------------------------------------------- audio
+
+export interface Clip {
+  clip_id: number;
+  text: string;
+  path: string;
+  url?: string;
+  source: string;
+  seconds: number;
+  score?: number;
+}
+
+export interface AudioStats {
+  clips: number;
+  minutes: number;
+  ready: { ffmpeg: boolean; whisper: boolean; model: boolean };
+  by_source: { source: string; clips: number }[];
+}
+
+// ------------------------------------------------------------- exam exercises
+
+/**
+ * One discriminated union per module. The `teil` field is the discriminant, so
+ * narrowing on it gives the right body without a cast.
+ */
+export interface LesenTeil1 { teil: 1; text: string; statements: { de: string; en?: string }[] }
+export interface LesenTeil2 { teil: 2; texts: string[]; questions: { de: string; options: string[] }[] }
+export interface LesenTeil3 {
+  teil: 3;
+  ads: { key: string; de: string }[];
+  situations: { de: string; en?: string }[];
+}
+export interface LesenTeil4 { teil: 4; topic: string; opinions: { who: string; de: string }[] }
+export interface LesenTeil5 { teil: 5; rules: string[]; questions: { de: string; options: string[] }[] }
+export type Lesen = LesenTeil1 | LesenTeil2 | LesenTeil3 | LesenTeil4 | LesenTeil5;
+
+export interface HoerenTeil1 { teil: 1; clips: { de: string; question: string }[] }
+export interface HoerenTeil2 { teil: 2; monologue: string; questions: { de: string; options: string[] }[] }
+export interface HoerenTeil3 { teil: 3; dialogue: { who: string; de: string }[]; statements: { de: string }[] }
+export interface HoerenTeil4 { teil: 4; speakers: string[]; statements: { de: string }[] }
+export type Hoeren = HoerenTeil1 | HoerenTeil2 | HoerenTeil3 | HoerenTeil4;
+
+export interface SchreibenTask {
+  teil: 1 | 2 | 3;
+  instruction_de: string;
+  instruction_en: string;
+  points: string[];
+  words: number;
+  register: "du" | "Sie" | "neutral";
+  minutes: number;
+}
+
+export interface SchreibenScore {
+  total: number;
+  erfuellung: number;
+  kohaerenz: number;
+  wortschatz: number;
+  strukturen: number;
+  fixes: { was: string; now: string; why?: string }[];
+  covered: boolean[];
+}
+
+export interface SprechenTask {
+  teil: 1 | 2 | 3;
+  instruction_de: string;
+  instruction_en: string;
+  prompt: string;
+  minutes: number;
+  partner?: { who: string; de: string };
+}
+
+/** Generic envelope the Teil endpoint returns. */
+export interface TeilEnvelope<T> {
+  modul: Modul;
+  teil: number;
+  body: T;
+  exercise_id: number | null;
+  anchor?: string;
+  instruction_en?: string;
+  instruction_de?: string;
+}
+
+// ------------------------------------------------------------------- journey
+
+/** A single day on the journey map. Derived server-side from the arc + log. */
+export interface JourneyDay {
+  day: number;
+  title: string;
+  setting: string;
+  npc: string;
+  theme: string;
+  state: "done" | "today" | "locked";
+  checkpoint: boolean;
+  turns_used: number;
+  turns_target: number;
+  new_words: number;
+}
+
+export interface Act {
+  id: number;
+  name: string;
+  place: string;
+  from_day: number;
+  to_day: number;
+}
+
+export interface Journey {
+  today: number;
+  total_days: number;
+  acts: Act[];
+  days: JourneyDay[];
+  words_to_b1: number;
+  due_today: number;
+}
+
+export type ActivityKind =
+  | "episode" | "vocabulary" | "listening" | "reading" | "writing"
+  | "speaking" | "grammar" | "due" | "checkpoint";
+
+export interface Activity {
+  kind: ActivityKind;
+  hero: boolean;
+  minutes: number;
+  turns?: number;
+  count?: number;
+  who?: string;
+  cta?: "start" | "resume" | "replay";
+  real_recording?: boolean;
+  at_risk?: number;
+}
+
+export interface DayDetail {
+  day: JourneyDay;
+  act: Act;
+  new_words: { lemma: string; en: string | null; gender: Gender | null }[];
+  due_today: number;
+  due_at_risk: number;
+  activities: Activity[];
+}
+
+export interface CodexWord extends Word {
+  first_day: number | null;
+  stability_days: number | null;
+  seen: boolean;
+}
+
+export interface CodexPerson {
+  name: string;
+  role: string;
+  first_day: number;
+  unlocked: boolean;
+}
+
+export interface CodexPlace {
+  name: string;
+  first_day: number;
+  unlocked: boolean;
+}
+
+export interface Codex {
+  words: CodexWord[];
+  grammar: GrammarPoint[];
+  people: CodexPerson[];
+  places: CodexPlace[];
+  collected_words: number;
+  total_words: number;
+}

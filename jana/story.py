@@ -52,7 +52,11 @@ from typing import Any
 
 from jana import events, explain, lexicon, llm, scheduler
 
-TURNS_PER_DAY = 50          # per speaker; the day is "full" at this many
+# A session, not a marathon. Fifty turns is two model calls and a TTS
+# playback each — an hour that never finishes, so the map never moves.
+# Twelve learner turns is about fifteen minutes and is what the activity
+# card already advertised.
+TURNS_PER_DAY = 12
 MAX_RETRIES = 2
 
 # How many days after first meeting a word the story brings it back.

@@ -372,7 +372,7 @@ def lookup_token(conn: sqlite3.Connection, token: str) -> dict[str, Any]:
         "lemma": entry.lemma,
         "gender": entry.gender,
         "pos": entry.pos,
-        "en": entry.gloss or entry.display,
+        "en": entry.gloss or None,
         "plural": entry.plural,
         "principal_parts": entry.principal_parts,
         "note": entry.note,

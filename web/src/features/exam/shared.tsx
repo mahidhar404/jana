@@ -1,0 +1,74 @@
+import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
+import { copy } from "@/lib/copy";
+import { stopSpeaking } from "@/lib/speech";
+import type { Modul, TeilEnvelope } from "@/lib/types";
+
+export function Head({
+  instructionDe, instructionEn, day, children,
+}: {
+  instructionDe?: string;
+  instructionEn?: string;
+  day?: number;
+  children: React.ReactNode;
+}) {
+  return (
+    <div className="panel">
+      {day ? <p className="anchor">{copy.activities.fromDay(day)}</p> : null}
+      {instructionEn ? <p className="sub" style={{ marginBottom: 8 }}>{instructionEn}</p> : null}
+      {instructionDe ? <p className="exam__instruction">{instructionDe}</p> : null}
+      {children}
+    </div>
+  );
+}
+
+export function TeilTabs({
+  value, onChange, count, extra, locked,
+}: {
+  value: number;
+  onChange: (n: number) => void;
+  count: number;
+  extra?: React.ReactNode;
+  locked?: boolean;
+}) {
+  return (
+    <div className="teiltabs">
+      {extra}
+      {Array.from({ length: count }, (_, i) => i + 1).map((n) => (
+        <button key={n} type="button"
+                className={`teiltab ${value === n ? "is-active" : ""}`}
+                disabled={locked}
+                onClick={() => { if (!locked) onChange(n); }}>
+          {copy.modules.part(n)}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+export function VoiceBadge({ source }: { source: string }) {
+  return (
+    <span className={`voicebadge voicebadge--${source}`}>
+      {source === "recording" ? copy.provenance.corpus : copy.status.local}
+    </span>
+  );
+}
+
+export function useTeil<T>(modul: Modul, teil: number, day?: number) {
+  const [task, setTask] = useState<TeilEnvelope<T> | null>(null);
+  useEffect(() => {
+    let live = true;
+    setTask(null);
+    api.teil<T>(modul, teil, day).then((t) => live && setTask(t)).catch(() => {});
+    return () => { live = false; stopSpeaking(); };
+  }, [modul, teil, day]);
+  return task;
+}
+
+/** The exam generators wrap bodies inconsistently. Unwrap without guessing keys. */
+export function bodyOf(task: { body?: unknown } | null): Record<string, unknown> {
+  const raw = task?.body as Record<string, unknown> | undefined;
+  if (!raw) return {};
+  if (raw.data && typeof raw.data === "object") return raw.data as Record<string, unknown>;
+  return raw;
+}

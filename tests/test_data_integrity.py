@@ -101,6 +101,19 @@ class TestLookupResolvesToTheRightWord(unittest.TestCase):
             entry = wordlookup.lookup(self.conn, surface)
             self.assertIn(expect, entry.gloss)
 
+    def test_glossary_preloads_lemmas_and_function_words(self) -> None:
+        table = wordlookup.glossary(self.conn)
+        self.assertEqual(table["ich"], "I")
+        self.assertEqual(table["haus"], "house")
+        self.assertEqual(table["fahren"], "to drive")
+
+    def test_lookup_many_resolves_inflections_the_glossary_does_not_hold(self) -> None:
+        table = wordlookup.glossary(self.conn)
+        self.assertNotIn("häuser", table)
+        found = wordlookup.lookup_many(self.conn, ["Häuser", "fährst"])
+        self.assertEqual(found["Häuser"], "house")
+        self.assertEqual(found["fährst"], "to drive")
+
 
 class TestGlossQuality(unittest.TestCase):
     def test_generated_glosses_carry_their_provenance(self) -> None:

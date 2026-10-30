@@ -288,6 +288,43 @@ def lookup(conn: sqlite3.Connection, word: str,
                  note="in syllabus, no entry yet" if known else "not in B1 syllabus")
 
 
+def glossary(conn: sqlite3.Connection) -> dict[str, str]:
+    """Every surface we can name without a model, keyed casefolded.
+
+    Loaded once by the app so hovering a German word can show English with no
+    round trip. Inflected forms that are not stored as their own surfaces are
+    filled later by `lookup_many`.
+    """
+    out: dict[str, str] = {}
+    for surface, (gloss, _note) in FUNCTION_GLOSS.items():
+        out[surface.casefold()] = gloss
+    for row in conn.execute(
+            "SELECT lemma, sense_gloss_en, plural, principal_parts FROM item"):
+        gloss = row["sense_gloss_en"] or ""
+        if not gloss or gloss.startswith("["):
+            continue
+        out.setdefault(row["lemma"].casefold(), gloss)
+        plural = expand_plural(row["lemma"], row["plural"])
+        if plural:
+            out.setdefault(plural.casefold(), gloss)
+        if row["principal_parts"]:
+            for token in WORD.findall(row["principal_parts"]):
+                if len(token) > 2:
+                    out.setdefault(token.casefold(), gloss)
+    return out
+
+
+def lookup_many(conn: sqlite3.Connection, words: list[str]) -> dict[str, str]:
+    """Batch resolve. One index walk, no model."""
+    index = build_index(conn)
+    out: dict[str, str] = {}
+    for word in words:
+        entry = lookup(conn, word, index)
+        if entry.gloss:
+            out[word] = entry.gloss
+    return out
+
+
 def annotate(conn: sqlite3.Connection, text: str) -> list[dict]:
     """Every word in a sentence, with its dictionary entry. Powers word-by-word."""
     index = build_index(conn)

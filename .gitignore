@@ -30,3 +30,6 @@ __pycache__/
 
 # macOS
 .DS_Store
+
+# Personal, machine-local Claude Code settings
+.claude/settings.local.json

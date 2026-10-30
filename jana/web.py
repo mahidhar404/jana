@@ -35,7 +35,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from jana import audio, bank, explain, grammar, llm, memory, modules, story, teile, tutor, wordlookup
+from jana import audio, bank, explain, grammar, journey, llm, memory, modules, story, teile, tutor, wordlookup
 from jana import events
 from jana.core import Engine, Question
 from jana.db import EXAM_DATE, connect, init_db
@@ -105,6 +105,10 @@ class StoryReply(BaseModel):
 
 class Text(BaseModel):
     text: str
+
+
+class WordList(BaseModel):
+    words: list[str]
 
 
 class ModuleAnswer(BaseModel):
@@ -343,6 +347,19 @@ def lookup(word: str, conn: sqlite3.Connection = Depends(get_db)) -> dict[str, A
     return lookup_token(conn, word)
 
 
+@app.get("/api/glossary")
+def glossary(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+    """The whole local dictionary, compact. Hover uses this; no model."""
+    return {"glosses": wordlookup.glossary(conn)}
+
+
+@app.post("/api/lookup/batch")
+def lookup_batch(payload: WordList,
+                 conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+    """Resolve inflected forms the glossary does not already hold."""
+    return {"glosses": wordlookup.lookup_many(conn, payload.words[:400])}
+
+
 @app.post("/api/explain")
 def explain_sentence(payload: ExplainRequest,
                      conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
@@ -420,6 +437,28 @@ def story_reply(payload: StoryReply,
                 conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
     """The other character's answer, fetched while the learner's line is playing."""
     return story.reply(conn, payload.day)
+
+
+@app.get("/api/journey")
+def journey_map(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+    """Sixty days, derived from the arc and the log. Read-only."""
+    return journey.build(conn)
+
+
+@app.get("/api/journey/day/{day}")
+def journey_day(day: int,
+                conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+    """The activity rack for one node. Empty `activities` means the day is locked."""
+    try:
+        return journey.day_detail(conn, day)
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
+@app.get("/api/codex")
+def codex_route(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+    """Words, grammar, people and places the learner has met — and those they have not."""
+    return journey.codex(conn)
 
 
 @app.get("/api/story/{day}/vocabulary")
