@@ -47,8 +47,9 @@ class EvalCase(BaseModel):
 
 
 def load(path: Path) -> list[EvalCase]:
-    cases = [EvalCase.model_validate_json(line) for line in path.read_text().splitlines()
-             if line.strip()]
+    cases = [
+        EvalCase.model_validate_json(line) for line in path.read_text().splitlines() if line.strip()
+    ]
     ids = [c.id for c in cases]
     duplicates = {i for i in ids if ids.count(i) > 1}
     if duplicates:

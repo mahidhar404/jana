@@ -7,6 +7,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
+import pytest
+
 from backend import journey, story
 from backend.db import connect, init_db
 
@@ -25,9 +27,7 @@ def _open_day(conn: sqlite3.Connection, n: int, learner_turns: int = 0) -> None:
                    '2026-09-01T00:00:00Z')""",
         (n,),
     )
-    day_id = conn.execute(
-        "SELECT id FROM story_day WHERE day_number = ?", (n,)
-    ).fetchone()[0]
+    day_id = conn.execute("SELECT id FROM story_day WHERE day_number = ?", (n,)).fetchone()[0]
     # An opening NPC line so the day exists as a conversation, not an empty row.
     conn.execute(
         """INSERT INTO story_turn (day_id, ord, speaker, de, created_at)
@@ -46,74 +46,73 @@ def _open_day(conn: sqlite3.Connection, n: int, learner_turns: int = 0) -> None:
 class TestJourneyMap(unittest.TestCase):
     def test_fresh_learner_is_on_day_one_and_the_rest_are_locked(self) -> None:
         built = journey.build(_db())
-        self.assertEqual(built["today"], 1)
-        self.assertEqual(built["total_days"], len(story.ARC))
-        self.assertEqual(built["days"][0]["state"], "today")
-        self.assertTrue(all(d["state"] == "locked" for d in built["days"][1:]))
+        assert built["today"] == 1
+        assert built["total_days"] == len(story.ARC)
+        assert built["days"][0]["state"] == "today"
+        assert all(d["state"] == "locked" for d in built["days"][1:])
 
     def test_completing_a_day_lights_the_next_one(self) -> None:
         conn = _db()
         _open_day(conn, 1, learner_turns=story.TURNS_PER_DAY)
         built = journey.build(conn)
-        self.assertEqual(built["today"], 2)
-        self.assertEqual(built["days"][0]["state"], "done")
-        self.assertEqual(built["days"][1]["state"], "today")
-        self.assertEqual(built["days"][2]["state"], "locked")
+        assert built["today"] == 2
+        assert built["days"][0]["state"] == "done"
+        assert built["days"][1]["state"] == "today"
+        assert built["days"][2]["state"] == "locked"
 
     def test_an_unfinished_day_stays_today_even_with_turns(self) -> None:
         conn = _db()
         _open_day(conn, 1, learner_turns=3)
         built = journey.build(conn)
-        self.assertEqual(built["today"], 1)
-        self.assertEqual(built["days"][0]["turns_used"], 3)
-        self.assertEqual(built["days"][0]["state"], "today")
+        assert built["today"] == 1
+        assert built["days"][0]["turns_used"] == 3
+        assert built["days"][0]["state"] == "today"
 
     def test_every_fifth_day_is_a_checkpoint(self) -> None:
         built = journey.build(_db())
         checks = [d["day"] for d in built["days"] if d["checkpoint"]]
-        self.assertEqual(checks, list(range(5, 61, 5)))
+        assert checks == list(range(5, 61, 5))
 
     def test_acts_cover_the_arc_without_gaps_or_overlap(self) -> None:
         covered = []
         for act in journey.ACTS:
             covered.extend(range(act["from_day"], act["to_day"] + 1))
-        self.assertEqual(covered, list(range(1, len(story.ARC) + 1)))
+        assert covered == list(range(1, len(story.ARC) + 1))
 
     def test_locked_day_has_no_activities(self) -> None:
         detail = journey.day_detail(_db(), 4)
-        self.assertEqual(detail["day"]["state"], "locked")
-        self.assertEqual(detail["activities"], [])
+        assert detail["day"]["state"] == "locked"
+        assert detail["activities"] == []
 
     def test_today_rack_leads_with_the_episode(self) -> None:
         detail = journey.day_detail(_db(), 1)
         kinds = [a["kind"] for a in detail["activities"]]
-        self.assertEqual(kinds[0], "episode")
-        self.assertTrue(detail["activities"][0]["hero"])
-        for kind in ("vocabulary", "listening", "reading", "writing",
-                     "speaking", "grammar", "due"):
-            self.assertIn(kind, kinds)
+        assert kinds[0] == "episode"
+        assert detail["activities"][0]["hero"]
+        for kind in ("vocabulary", "listening", "reading", "writing", "speaking", "grammar", "due"):
+            assert kind in kinds
 
     def test_checkpoint_day_adds_a_checkpoint_card(self) -> None:
         conn = _db()
         for n in range(1, 5):
             _open_day(conn, n, learner_turns=story.TURNS_PER_DAY)
         detail = journey.day_detail(conn, 5)
-        self.assertTrue(detail["day"]["checkpoint"])
-        self.assertIn("checkpoint", [a["kind"] for a in detail["activities"]])
+        assert detail["day"]["checkpoint"]
+        assert "checkpoint" in [a["kind"] for a in detail["activities"]]
 
     def test_out_of_range_day_is_rejected(self) -> None:
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError, match="day 0"):
             journey.day_detail(_db(), 0)
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError, match="day 999"):
             journey.day_detail(_db(), 999)
 
     def test_codex_people_are_locked_until_their_day(self) -> None:
         book = journey.codex(_db())
-        self.assertGreater(len(book["people"]), 10)
-        self.assertTrue(book["people"][0]["unlocked"])  # day 1 is today
+        assert len(book["people"]) > 10
+        assert book["people"][0]["unlocked"]  # day 1 is today
         later = [p for p in book["people"] if p["first_day"] > 1]
-        self.assertTrue(later)
-        self.assertFalse(any(p["unlocked"] for p in later))
+        assert later
+        assert not any(p["unlocked"] for p in later)
 
     def test_journey_writes_nothing(self) -> None:
         """A view. Opening the map must not create a story_day."""
@@ -123,8 +122,8 @@ class TestJourneyMap(unittest.TestCase):
         journey.day_detail(conn, 1)
         journey.codex(conn)
         n = conn.execute("SELECT count(*) FROM story_day").fetchone()[0]
-        self.assertEqual(n, 0)
-        self.assertEqual(conn.total_changes, before)
+        assert n == 0
+        assert conn.total_changes == before
 
     def test_words_to_b1_counts_distinct_items_not_modalities(self) -> None:
         """item_state is (item_id, modality). Two rows is one word studied."""
@@ -146,7 +145,7 @@ class TestJourneyMap(unittest.TestCase):
         conn.commit()
         remaining = journey.build(conn)["words_to_b1"]
         # 5 items, 2 tracked (4 modality rows). Counting rows would report 1.
-        self.assertEqual(remaining, 3)
+        assert remaining == 3
 
     def test_codex_collected_count_is_not_the_truncated_list(self) -> None:
         conn = _db()
@@ -162,16 +161,16 @@ class TestJourneyMap(unittest.TestCase):
         )
         conn.commit()
         book = journey.codex(conn)
-        self.assertEqual(len(book["words"]), journey.CODEX_LIST_LIMIT)
-        self.assertEqual(book["collected_words"], n)
+        assert len(book["words"]) == journey.CODEX_LIST_LIMIT
+        assert book["collected_words"] == n
 
     def test_act_for_raises_outside_the_arc(self) -> None:
-        with self.assertRaises(ValueError):
+        with pytest.raises(ValueError, match="day 61 is not in any act"):
             journey._act_for(61)
 
     def test_a_day_completes_in_a_session_not_a_marathon(self) -> None:
-        self.assertGreaterEqual(story.TURNS_PER_DAY, 8)
-        self.assertLessEqual(story.TURNS_PER_DAY, 12)
+        assert story.TURNS_PER_DAY >= 8
+        assert story.TURNS_PER_DAY <= 12
 
 
 if __name__ == "__main__":

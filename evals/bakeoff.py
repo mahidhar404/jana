@@ -26,7 +26,7 @@ from pathlib import Path
 from pydantic import BaseModel
 
 from agent import models
-from agent.structured import ask
+from agent.structured import Prompt, ask
 from backend import lexicon
 from backend.db import connect, init_db
 
@@ -46,8 +46,10 @@ PROMPTS = [
     "Write one short German sentence about a job interview.",
 ]
 
-SYSTEM = ("You write German for a beginner preparing for the Goethe B1 exam. "
-          "Use only simple A1-A2 vocabulary, at most 12 words.")
+SYSTEM = (
+    "You write German for a beginner preparing for the Goethe B1 exam. "
+    "Use only simple A1-A2 vocabulary, at most 12 words."
+)
 
 
 class Sentence(BaseModel):
@@ -60,7 +62,7 @@ def score(client: models.ModelClient, allowed: frozenset[str], repeats: int) -> 
     failures: list[dict] = []
     for _ in range(repeats):
         for prompt in PROMPTS:
-            answer = ask(client, SYSTEM, prompt, Sentence, temperature=0.7, max_tokens=200)
+            answer = ask(client, Prompt(SYSTEM, prompt, temperature=0.7, max_tokens=200), Sentence)
             total += 1
             if answer.output is None:
                 failures.append({"prompt": prompt, "error": answer.error})
@@ -70,19 +72,30 @@ def score(client: models.ModelClient, allowed: frozenset[str], repeats: int) -> 
             if report.ok:
                 passed += 1
             else:
-                failures.append({"prompt": prompt, "de": answer.output.de,
-                                 "outside_syllabus": report.unknown[:6]})
-    return {"model": client.name, "n": total, "in_syllabus": passed,
-            "pass_rate": round(passed / total, 3) if total else 0.0,
-            "p50_ms": int(statistics.median(latencies)) if latencies else 0,
-            "failures": failures[:8]}
+                failures.append(
+                    {
+                        "prompt": prompt,
+                        "de": answer.output.de,
+                        "outside_syllabus": report.unknown[:6],
+                    }
+                )
+    return {
+        "model": client.name,
+        "n": total,
+        "in_syllabus": passed,
+        "pass_rate": round(passed / total, 3) if total else 0.0,
+        "p50_ms": int(statistics.median(latencies)) if latencies else 0,
+        "failures": failures[:8],
+    }
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--provider", required=True,
-                    choices=["ollama", "anthropic", "deepseek", "openrouter"])
+    ap = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    ap.add_argument(
+        "--provider", required=True, choices=["ollama", "anthropic", "deepseek", "openrouter"]
+    )
     ap.add_argument("--models", default="", help="comma-separated; default the provider's")
     ap.add_argument("--repeats", type=int, default=1)
     args = ap.parse_args()
@@ -91,8 +104,10 @@ def main() -> None:
     conn = connect()
     init_db(conn)
     allowed = lexicon.build(conn)
-    print(f"syllabus: {len(allowed)} permitted forms, "
-          f"{len(PROMPTS) * args.repeats} generations per model\n")
+    print(
+        f"syllabus: {len(allowed)} permitted forms, "
+        f"{len(PROMPTS) * args.repeats} generations per model\n"
+    )
     names = [m.strip() for m in args.models.split(",") if m.strip()] or [None]
     with RESULTS.open("a") as handle:
         for name in names:
@@ -100,8 +115,10 @@ def main() -> None:
             result = score(models.client_for(args.provider, name), allowed, args.repeats)
             result["wall_s"] = round(time.perf_counter() - started, 1)
             handle.write(json.dumps({**result, "at": time.time()}) + "\n")
-            print(f"  {result['model']:34s} {result['in_syllabus']:3d}/{result['n']:<3d} "
-                  f"in syllabus ({result['pass_rate']:.0%}), p50 {result['p50_ms']} ms")
+            print(
+                f"  {result['model']:34s} {result['in_syllabus']:3d}/{result['n']:<3d} "
+                f"in syllabus ({result['pass_rate']:.0%}), p50 {result['p50_ms']} ms"
+            )
             for failure in result["failures"][:3]:
                 print(f"    {failure}")
 

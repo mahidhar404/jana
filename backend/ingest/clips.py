@@ -40,8 +40,10 @@ def sources_courses(limit: int | None) -> list[Path]:
 
 
 def already_done(conn, source: str) -> bool:
-    return conn.execute("SELECT 1 FROM clip WHERE source = ? LIMIT 1",
-                        (source,)).fetchone() is not None
+    return (
+        conn.execute("SELECT 1 FROM clip WHERE source = ? LIMIT 1", (source,)).fetchone()
+        is not None
+    )
 
 
 def process(conn, video: Path, threads: int) -> int:
@@ -51,31 +53,32 @@ def process(conn, video: Path, threads: int) -> int:
 
     audio.WORK_DIR.mkdir(parents=True, exist_ok=True)
     wav = audio.WORK_DIR / f"{abs(hash(source)) % 10**10}.wav"
-    if not audio.to_wav(video, wav):
-        return 0
-
+    written = 0
     try:
-        segments = audio.transcribe(wav, threads=threads)
-        clips = audio.segments_to_clips(segments, source)
-        written = 0
+        audio.to_wav(video, wav)
+        clips = audio.segments_to_clips(audio.transcribe(wav, threads=threads), source)
         for index, clip in enumerate(clips):
-            name = f"{abs(hash(source)) % 10**10}_{index:04d}.mp3"
-            destination = audio.CLIP_DIR / name
-            if not audio.cut(wav, clip, destination):
-                continue
+            destination = audio.CLIP_DIR / f"{abs(hash(source)) % 10**10}_{index:04d}.mp3"
+            audio.cut(wav, clip, destination)
             audio.save(conn, clip, str(destination))
             written += 1
-        return written
+    except audio.MediaError as error:
+        # One unreadable video must not stop an hours-long batch. It is named here,
+        # and one that failed before its first clip is tried again on the next run.
+        print(f"  skipped {source} after {written} clips: {error}", flush=True)
     finally:
         wav.unlink(missing_ok=True)
+    return written
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--exam", action="store_true",
-                        help="the downloaded Goethe listening material")
-    parser.add_argument("--courses", action="store_true",
-                        help="the German-dense courses in the corpus")
+    parser.add_argument(
+        "--exam", action="store_true", help="the downloaded Goethe listening material"
+    )
+    parser.add_argument(
+        "--courses", action="store_true", help="the German-dense courses in the corpus"
+    )
     parser.add_argument("--limit", type=int, default=None)
     parser.add_argument("--threads", type=int, default=8)
     args = parser.parse_args()
@@ -103,14 +106,18 @@ def main() -> None:
         elapsed = time.perf_counter() - started
         written = process(conn, video, args.threads)
         total += written
-        print(f"  [{index}/{len(videos)}] +{written:4d} clips  "
-              f"({total} total, {elapsed / 60:.1f} min elapsed)  {video.name[:52]}",
-              flush=True)
+        print(
+            f"  [{index}/{len(videos)}] +{written:4d} clips  "
+            f"({total} total, {elapsed / 60:.1f} min elapsed)  {video.name[:52]}",
+            flush=True,
+        )
 
     shutil.rmtree(audio.WORK_DIR, ignore_errors=True)
     summary = audio.stats(conn)
-    print(f"\n{summary['clips']} clips · {summary['minutes']} minutes of real "
-          f"German · {time.perf_counter() - started:.0f}s")
+    print(
+        f"\n{summary['clips']} clips · {summary['minutes']} minutes of real "
+        f"German · {time.perf_counter() - started:.0f}s"
+    )
 
 
 if __name__ == "__main__":

@@ -2,7 +2,7 @@ from dataclasses import dataclass, field
 
 from agent.models import Generation
 from agent.schemas import CorrectionResult, NpcLine, SchreibenGrade, json_schema
-from agent.structured import ask, ask_german, german_strings, parse
+from agent.structured import Prompt, ask, ask_german, german_strings, parse
 from agent.stub import StubModel
 
 
@@ -20,28 +20,33 @@ def allow_all(text: str) -> Check:
 
 def test_ask_returns_the_schema_valid_answer() -> None:
     stub = StubModel([{"has_error": False, "errors": [], "corrected_sentence": "Ich bin da."}])
-    answer = ask(stub, "system", "Ich bin da.", CorrectionResult)
+    answer = ask(stub, Prompt("system", "Ich bin da."), CorrectionResult)
     assert answer.ok
-    assert answer.output is not None and answer.output.corrected_sentence == "Ich bin da."
+    assert answer.output is not None
+    assert answer.output.corrected_sentence == "Ich bin da."
     assert answer.provenance == "stub"
 
 
 def test_a_schema_mismatch_is_a_recorded_failure() -> None:
-    answer = ask(StubModel([{"has_error": "maybe"}]), "system", "x", CorrectionResult)
+    answer = ask(StubModel([{"has_error": "maybe"}]), Prompt("system", "x"), CorrectionResult)
     assert not answer.ok
-    assert answer.error is not None and answer.error.startswith("schema mismatch")
+    assert answer.error is not None
+    assert answer.error.startswith("schema mismatch")
 
 
 def test_a_failed_call_is_a_recorded_failure() -> None:
     failed = Generation("", "m", "stub", 5, error="timeout")
-    answer = ask(StubModel([failed]), "system", "x", CorrectionResult)
-    assert not answer.ok and answer.error == "timeout"
+    answer = ask(StubModel([failed]), Prompt("system", "x"), CorrectionResult)
+    assert not answer.ok
+    assert answer.error == "timeout"
     assert answer.provenance == "none"
 
 
 def test_json_inside_prose_is_still_read() -> None:
     output, error = parse('Sure! {"de": "Hallo", "en": "Hello"} Hope that helps.', NpcLine)
-    assert error is None and output is not None and output.de == "Hallo"
+    assert error is None
+    assert output is not None
+    assert output.de == "Hallo"
 
 
 def test_german_outside_the_syllabus_is_sent_back_with_the_words() -> None:
@@ -50,8 +55,9 @@ def test_german_outside_the_syllabus_is_sent_back_with_the_words() -> None:
     def check(text: str) -> Check:
         return Check(False, ["Quantenmechanik"]) if "Quanten" in text else Check(True)
 
-    answer = ask_german(stub, "system", "go", NpcLine, check, lambda o: [o.de])
-    assert answer.output is not None and answer.output.de == "Hallo"
+    answer = ask_german(stub, Prompt("system", "go"), NpcLine, check, lambda o: [o.de])
+    assert answer.output is not None
+    assert answer.output.de == "Hallo"
     assert answer.attempts == 2
     assert answer.rejected == ["Quantenmechanik"]
     assert "Quantenmechanik" in stub.calls[1][-1]["content"]
@@ -59,7 +65,7 @@ def test_german_outside_the_syllabus_is_sent_back_with_the_words() -> None:
 
 def test_german_that_never_passes_is_given_up_on() -> None:
     stub = StubModel([{"de": "Quanten", "en": "x"}] * 3)
-    answer = ask_german(stub, "s", "go", NpcLine, lambda t: Check(False, ["Quanten"]))
+    answer = ask_german(stub, Prompt("s", "go"), NpcLine, lambda t: Check(False, ["Quanten"]))
     assert not answer.ok
     assert answer.attempts == 3
     assert answer.error == "German outside the syllabus"
@@ -67,7 +73,8 @@ def test_german_that_never_passes_is_given_up_on() -> None:
 
 def test_english_fields_are_not_checked_as_german() -> None:
     assert german_strings({"de": "Guten Morgen", "en": "Good morning", "id": "a"}) == [
-        "Guten Morgen"]
+        "Guten Morgen"
+    ]
 
 
 def test_schemas_are_strict_for_providers_that_enforce_them() -> None:

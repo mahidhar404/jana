@@ -26,14 +26,17 @@ search latency first, the same discipline §6 applies to retrieval generally.
 
 from __future__ import annotations
 
+import argparse
 import json
 import sqlite3
+from collections.abc import Iterable
 from dataclasses import dataclass
-from typing import Any, Iterable
+from typing import Any
 
 import numpy as np
 
 from backend.agent_service import EMBED_MODEL, embed
+from backend.db import connect, init_db
 
 EMBED_DIM = 768
 BATCH = 32
@@ -57,45 +60,43 @@ def available() -> bool:
 
 
 # ------------------------------------------------------------------ indexing
+SOURCES = {
+    "item": """SELECT id, lemma || ' — ' || sense_gloss_en FROM item
+               WHERE sense_gloss_en NOT LIKE '[%'""",
+    "story_turn": "SELECT id, de || ' — ' || coalesce(en, '') FROM story_turn",
+    "sentence": "SELECT id, de FROM sentence",
+}
+
+
 def _pending(conn: sqlite3.Connection, kind: str) -> list[tuple[int, str]]:
     """Rows of this kind that have no embedding yet."""
-    sources = {
-        "item": """SELECT i.id,
-                          i.lemma || ' — ' || i.sense_gloss_en AS text
-                   FROM item i
-                   WHERE i.sense_gloss_en NOT LIKE '[%'""",
-        "story_turn": """SELECT t.id, t.de || ' — ' || coalesce(t.en, '') AS text
-                         FROM story_turn t""",
-        "sentence": "SELECT s.id, s.de AS text FROM sentence s",
+    done = {
+        row[0]
+        for row in conn.execute(
+            "SELECT ref_id FROM embedding WHERE kind = ? AND model = ?", (kind, EMBED_MODEL)
+        )
     }
-    rows = conn.execute(f"""
-        SELECT src.id, src.text FROM ({sources[kind]}) AS src
-        WHERE NOT EXISTS (SELECT 1 FROM embedding e
-                          WHERE e.kind = ? AND e.ref_id = src.id
-                            AND e.model = ?)""", (kind, EMBED_MODEL)).fetchall()
-    return [(r[0], r[1]) for r in rows if r[1] and r[1].strip()]
+    return [
+        (ref_id, text)
+        for ref_id, text in conn.execute(SOURCES[kind])
+        if ref_id not in done and text and text.strip()
+    ]
 
 
-def index(conn: sqlite3.Connection, kinds: Iterable[str] = KINDS,
-          progress: bool = False) -> dict[str, int]:
+def index(
+    conn: sqlite3.Connection, kinds: Iterable[str] = KINDS, progress: bool = False
+) -> dict[str, int]:
     """Embed everything not yet embedded. Safe to run repeatedly."""
     written: dict[str, int] = {}
     for kind in kinds:
         todo = _pending(conn, kind)
         count = 0
         for start in range(0, len(todo), BATCH):
-            chunk = todo[start:start + BATCH]
+            chunk = todo[start : start + BATCH]
             vectors = embed([text for _, text in chunk])
             if vectors is None:
                 break
-            conn.executemany(
-                """INSERT OR REPLACE INTO embedding
-                   (kind, ref_id, text, model, dim, vector, created_at)
-                   VALUES (?, ?, ?, ?, ?, ?, datetime('now'))""",
-                [(kind, ref_id, text, EMBED_MODEL, len(vector),
-                  vector.astype(np.float32).tobytes())
-                 for (ref_id, text), vector in zip(chunk, vectors)])
-            conn.commit()
+            _store(conn, kind, zip(chunk, vectors, strict=True))
             count += len(chunk)
             if progress:
                 print(f"  {kind}: {count}/{len(todo)}", flush=True)
@@ -103,22 +104,54 @@ def index(conn: sqlite3.Connection, kinds: Iterable[str] = KINDS,
     return written
 
 
+def remember(
+    conn: sqlite3.Connection, kind: str, ref_id: int, text: str, meaning: str | None = None
+) -> bool:
+    """Embed one row as it is written, so it is searchable at once.
+
+    `meaning` is what to embed when it differs from the text shown on a hit.
+    False when the embedder is unreachable: searchability is lost, never the row.
+    """
+    vectors = embed([meaning or text])
+    if not vectors:
+        return False
+    _store(conn, kind, [((ref_id, text), vectors[0])])
+    return True
+
+
+def _store(
+    conn: sqlite3.Connection, kind: str, rows: Iterable[tuple[tuple[int, str], np.ndarray]]
+) -> None:
+    conn.executemany(
+        """INSERT OR REPLACE INTO embedding
+           (kind, ref_id, text, model, dim, vector, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, datetime('now'))""",
+        [
+            (kind, ref_id, text, EMBED_MODEL, len(vector), vector.astype(np.float32).tobytes())
+            for (ref_id, text), vector in rows
+        ],
+    )
+    conn.commit()
+
+
 # ------------------------------------------------------------------ retrieval
-def _matrix(conn: sqlite3.Connection, kinds: tuple[str, ...]
-            ) -> tuple[np.ndarray, list[sqlite3.Row]]:
-    placeholders = ",".join("?" * len(kinds))
+def _matrix(
+    conn: sqlite3.Connection, kinds: tuple[str, ...]
+) -> tuple[np.ndarray, list[sqlite3.Row]]:
     rows = conn.execute(
-        f"""SELECT kind, ref_id, text, vector FROM embedding
-            WHERE kind IN ({placeholders}) AND model = ?""",
-        (*kinds, EMBED_MODEL)).fetchall()
+        """SELECT kind, ref_id, text, vector FROM embedding
+           WHERE kind IN (SELECT value FROM json_each(?)) AND model = ?""",
+        (json.dumps(kinds), EMBED_MODEL),
+    ).fetchall()
     if not rows:
         return np.empty((0, EMBED_DIM), dtype=np.float32), []
     matrix = np.vstack([np.frombuffer(r["vector"], dtype=np.float32) for r in rows])
     return matrix, rows
 
 
-def search(conn: sqlite3.Connection, query: str, *, kinds: tuple[str, ...] = KINDS,
-           limit: int = 8) -> list[Hit]:
+def search(
+    conn: sqlite3.Connection, query: str, *, kinds: tuple[str, ...] = KINDS, limit: int = 8
+) -> list[Hit]:
     """Nearest neighbours by meaning. Exact, not approximate — the corpus is small."""
     vectors = embed([query])
     if not vectors:
@@ -128,29 +161,40 @@ def search(conn: sqlite3.Connection, query: str, *, kinds: tuple[str, ...] = KIN
         return []
     scores = matrix @ vectors[0]
     order = np.argsort(-scores)[:limit]
-    return [Hit(kind=rows[i]["kind"], ref_id=int(rows[i]["ref_id"]),
-                text=rows[i]["text"], score=round(float(scores[i]), 4), meta={})
-            for i in order]
+    return [
+        Hit(
+            kind=rows[i]["kind"],
+            ref_id=int(rows[i]["ref_id"]),
+            text=rows[i]["text"],
+            score=round(float(scores[i]), 4),
+            meta={},
+        )
+        for i in order
+    ]
 
 
-def related_vocabulary(conn: sqlite3.Connection, text: str,
-                       limit: int = 10) -> list[dict[str, Any]]:
+def related_vocabulary(
+    conn: sqlite3.Connection, text: str, limit: int = 10
+) -> list[dict[str, Any]]:
     """Items whose meaning is close to a passage. Used to widen a day's practice."""
     hits = search(conn, text, kinds=("item",), limit=limit)
     if not hits:
         return []
-    ids = [h.ref_id for h in hits]
-    placeholders = ",".join("?" * len(ids))
-    rows = {r["id"]: dict(r) for r in conn.execute(
-        f"""SELECT id, lemma, gender, sense_gloss_en, pos, cefr_level
-            FROM item WHERE id IN ({placeholders})""", ids)}
+    rows = {
+        r["id"]: dict(r)
+        for r in conn.execute(
+            """SELECT id, lemma, gender, sense_gloss_en, pos, cefr_level
+               FROM item WHERE id IN (SELECT value FROM json_each(?))""",
+            (json.dumps([h.ref_id for h in hits]),),
+        )
+    }
     return [{**rows[h.ref_id], "score": h.score} for h in hits if h.ref_id in rows]
 
 
 def stats(conn: sqlite3.Connection) -> dict[str, Any]:
     rows = conn.execute(
-        "SELECT kind, count(*) n FROM embedding WHERE model = ? GROUP BY kind",
-        (EMBED_MODEL,)).fetchall()
+        "SELECT kind, count(*) n FROM embedding WHERE model = ? GROUP BY kind", (EMBED_MODEL,)
+    ).fetchall()
     return {
         "model": EMBED_MODEL,
         "available": available(),
@@ -160,9 +204,6 @@ def stats(conn: sqlite3.Connection) -> dict[str, Any]:
 
 
 def main() -> None:
-    import argparse
-    from backend.db import connect, init_db
-
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("command", choices=["index", "search", "stats"])
     parser.add_argument("--query", default="")
@@ -172,8 +213,9 @@ def main() -> None:
     init_db(conn)
     if args.command == "index":
         if not available():
-            raise SystemExit(f"embedding model {EMBED_MODEL} unavailable — "
-                             f"run: ollama pull {EMBED_MODEL}")
+            raise SystemExit(
+                f"embedding model {EMBED_MODEL} unavailable — run: ollama pull {EMBED_MODEL}"
+            )
         print(index(conn, progress=True))
     elif args.command == "stats":
         print(json.dumps(stats(conn), indent=2))

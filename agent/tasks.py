@@ -7,6 +7,8 @@ syllabus check, through `backend/agent_service.py`.
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import context
 from agent import instructions
 from agent.models import Messages, ModelClient
@@ -21,7 +23,7 @@ from agent.schemas import (
     SprechenGrade,
     TutorTurn,
 )
-from agent.structured import Answer, Checker, ask, ask_german, german_strings
+from agent.structured import Answer, Checker, Prompt, ask, ask_german, german_strings
 
 SCHREIBEN_FOCUS = {
     2: "For Teil 2, check that he states his opinion clearly and argues for it.",
@@ -34,74 +36,105 @@ SPRECHEN_FOCUS = {
 }
 
 
-def npc_line(client: ModelClient, check: Checker, *, setting: str, npc: str, theme: str,
-             vocabulary: str, history: str) -> Answer[NpcLine]:
+@dataclass(frozen=True)
+class Scene:
+    """Where today's story takes place, and the words it should walk past."""
+
+    setting: str
+    npc: str
+    theme: str
+    vocabulary: str
+
+
+def npc_line(client: ModelClient, check: Checker, scene: Scene, history: str) -> Answer[NpcLine]:
     system = instructions.load("npc").render(
-        setting=setting, npc=npc, theme=theme,
-        vocabulary=f"Work these words in naturally if you can: {vocabulary}" if vocabulary else "")
-    user = (f"So far:\n{history}\n\nSay your next line." if history
-            else "Open the scene. Greet him and ask him something.")
-    return ask_german(client, system, user, NpcLine, check, lambda o: [o.de],
-                      temperature=0.75, max_tokens=500)
+        setting=scene.setting,
+        npc=scene.npc,
+        theme=scene.theme,
+        vocabulary=(
+            f"Work these words in naturally if you can: {scene.vocabulary}"
+            if scene.vocabulary
+            else ""
+        ),
+    )
+    user = (
+        f"So far:\n{history}\n\nSay your next line."
+        if history
+        else "Open the scene. Greet him and ask him something."
+    )
+    prompt = Prompt(system, user, temperature=0.75, max_tokens=500)
+    return ask_german(client, prompt, NpcLine, check, _spoken)
 
 
-def learner_line(client: ModelClient, check: Checker, *, setting: str, npc: str,
-                 english: str) -> Answer[LearnerLine]:
+def learner_line(
+    client: ModelClient, check: Checker, *, setting: str, npc: str, english: str
+) -> Answer[LearnerLine]:
     system = instructions.load("render").render(setting=setting, npc=npc)
-    return ask_german(client, system, f'He wants to say: "{english}"', LearnerLine, check,
-                      lambda o: [o.de], temperature=0.75, max_tokens=500)
+    prompt = Prompt(system, f'He wants to say: "{english}"', temperature=0.75, max_tokens=500)
+    return ask_german(client, prompt, LearnerLine, check, _spoken)
 
 
 def correct(client: ModelClient, sentence: str) -> Answer[CorrectionResult]:
-    rules = "\n".join(f"- {r.rule_id}: {r.meaning}" + (f" ({r.example})" if r.example else "")
-                      for r in context.grammar_rules())
+    rules = "\n".join(
+        f"- {r.rule_id}: {r.meaning}" + (f" ({r.example})" if r.example else "")
+        for r in context.grammar_rules()
+    )
     system = instructions.load("correction").render(rules=rules)
-    return ask(client, system, sentence, CorrectionResult, temperature=0.2)
+    return ask(client, Prompt(system, sentence, temperature=0.2), CorrectionResult)
 
 
 def explain_grammar(client: ModelClient, german: str) -> Answer[GrammarExplanation]:
-    return ask(client, instructions.load("grammar").render(), german, GrammarExplanation,
-               temperature=0.2, max_tokens=700)
+    system = instructions.load("grammar").render()
+    return ask(client, Prompt(system, german, temperature=0.2, max_tokens=700), GrammarExplanation)
 
 
 def explain_sentence(client: ModelClient, german: str) -> Answer[SentenceExplanation]:
-    return ask(client, instructions.load("explain_sentence").render(), german,
-               SentenceExplanation, max_tokens=400)
+    system = instructions.load("explain_sentence").render()
+    return ask(client, Prompt(system, german, max_tokens=400), SentenceExplanation)
 
 
-def tutor_turn(client: ModelClient, check: Checker, *, targets: str,
-               conversation: Messages) -> Answer[TutorTurn]:
+def tutor_turn(
+    client: ModelClient, check: Checker, *, targets: str, conversation: Messages
+) -> Answer[TutorTurn]:
     system = instructions.load("tutor").render(targets=targets)
-    return ask_german(client, system, conversation, TutorTurn, check, lambda o: [o.de],
-                      temperature=0.7, max_tokens=600)
+    prompt = Prompt(system, conversation, temperature=0.7, max_tokens=600)
+    return ask_german(client, prompt, TutorTurn, check, _spoken)
 
 
 def grade_schreiben(client: ModelClient, text: str, teil: int) -> Answer[SchreibenGrade]:
     system = instructions.load("schreiben").render(teil_focus=SCHREIBEN_FOCUS.get(teil, ""))
-    return ask(client, system, f"The student wrote:\n\n{text}", SchreibenGrade,
-               max_tokens=900)
+    prompt = Prompt(system, f"The student wrote:\n\n{text}", max_tokens=900)
+    return ask(client, prompt, SchreibenGrade)
 
 
-def grade_sprechen(client: ModelClient, transcript: str, prompt: str,
-                   teil: int) -> Answer[SprechenGrade]:
+def grade_sprechen(
+    client: ModelClient, transcript: str, prompt: str, teil: int
+) -> Answer[SprechenGrade]:
     system = instructions.load("sprechen").render(teil_focus=SPRECHEN_FOCUS.get(teil, ""))
-    return ask(client, system, f"Question: {prompt}\n\nHe said: {transcript}", SprechenGrade,
-               max_tokens=600)
+    asked = Prompt(system, f"Question: {prompt}\n\nHe said: {transcript}", max_tokens=600)
+    return ask(client, asked, SprechenGrade)
 
 
-def write_exercise(client: ModelClient, check: Checker, instruction: str,
-                   contract: str) -> Answer[JsonObject]:
+def write_exercise(
+    client: ModelClient, check: Checker, instruction: str, contract: str
+) -> Answer[JsonObject]:
     """An exam exercise whose shape the backend's exercise spec describes."""
-    return ask_german(client, f"{instruction}\n\n{contract}", "Produce it now.", JsonObject,
-                      check, lambda o: _german_of(o), max_tokens=900)
+    prompt = Prompt(f"{instruction}\n\n{contract}", "Produce it now.", 0.6, max_tokens=900)
+    return ask_german(client, prompt, JsonObject, check, _german_of)
 
 
-def label_words(client: ModelClient, instruction: str, payload: str,
-                max_tokens: int = 2000) -> Answer[JsonObject]:
+def label_words(
+    client: ModelClient, instruction: str, payload: str, max_tokens: int = 2000
+) -> Answer[JsonObject]:
     """Offline lexicography: glosses, verdicts and classes for lists of words."""
-    return ask(client, instruction, payload, JsonObject, temperature=0.0,
-               max_tokens=max_tokens)
+    prompt = Prompt(instruction, payload, temperature=0.0, max_tokens=max_tokens)
+    return ask(client, prompt, JsonObject)
 
 
 def _german_of(output: JsonObject) -> list[str]:
     return german_strings(output.as_dict())
+
+
+def _spoken(output: NpcLine | LearnerLine | TutorTurn) -> list[str]:
+    """Only the spoken line is German; the rest of a turn is English for the learner."""
+    return [output.de]

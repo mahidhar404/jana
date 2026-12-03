@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
-import sqlite3
+import inspect
 import tempfile
 import unittest
 from pathlib import Path
+
+import pytest
 
 from backend import audio
 from backend.db import connect, init_db
@@ -24,21 +26,25 @@ class TestLanguageFilter(unittest.TestCase):
     """
 
     def test_real_german_passes(self) -> None:
-        for text in ("Wir wollten doch im Sommer eine Woche ans Meer fahren.",
-                     "Der Zug nach Berlin fährt um acht Uhr ab.",
-                     "Ich habe gestern mit meiner Freundin gesprochen."):
-            self.assertTrue(audio.looks_german(text), text)
+        for text in (
+            "Wir wollten doch im Sommer eine Woche ans Meer fahren.",
+            "Der Zug nach Berlin fährt um acht Uhr ab.",
+            "Ich habe gestern mit meiner Freundin gesprochen.",
+        ):
+            assert audio.looks_german(text), text
 
     def test_english_quoting_german_is_rejected(self) -> None:
-        self.assertFalse(audio.looks_german(
-            'something "ohne Angabe von Gründen". So that means "without giving"'))
+        assert not audio.looks_german(
+            'something "ohne Angabe von Gründen". So that means "without giving"'
+        )
 
     def test_plain_english_is_rejected(self) -> None:
-        self.assertFalse(audio.looks_german(
-            "In this lesson we will look at the genitive case and how it works."))
+        assert not audio.looks_german(
+            "In this lesson we will look at the genitive case and how it works."
+        )
 
     def test_text_with_no_german_at_all_is_rejected(self) -> None:
-        self.assertFalse(audio.looks_german("Okay. Right. Next."))
+        assert not audio.looks_german("Okay. Right. Next.")
 
 
 class TestClipSelection(unittest.TestCase):
@@ -48,26 +54,25 @@ class TestClipSelection(unittest.TestCase):
     def test_thirty_second_chunks_are_rejected(self) -> None:
         """Whisper with -nt emits 30s blocks. That flag is gone; the guard stays."""
         clips = audio.segments_to_clips(
-            [segment("Der Zug nach Berlin fährt um acht Uhr ab.", 0, 30000)], "x.mp4")
-        self.assertEqual(clips, [])
+            [segment("Der Zug nach Berlin fährt um acht Uhr ab.", 0, 30000)], "x.mp4"
+        )
+        assert clips == []
 
     def test_fragments_are_rejected(self) -> None:
-        self.assertEqual(
-            audio.segments_to_clips([segment("Ja.", 0, 900)], "x.mp4"), [])
+        assert audio.segments_to_clips([segment("Ja.", 0, 900)], "x.mp4") == []
 
     def test_an_utterance_is_kept_with_its_timing(self) -> None:
         clips = audio.segments_to_clips(
-            [segment(" Wir fahren morgen nach Berlin. ", 4200, 9800)], "exam.mp4")
-        self.assertEqual(len(clips), 1)
-        self.assertEqual(clips[0].start_s, 4.2)
-        self.assertEqual(clips[0].end_s, 9.8)
-        self.assertEqual(clips[0].text, "Wir fahren morgen nach Berlin.")
-        self.assertEqual(clips[0].source, "exam.mp4")
+            [segment(" Wir fahren morgen nach Berlin. ", 4200, 9800)], "exam.mp4"
+        )
+        assert len(clips) == 1
+        assert clips[0].start_s == 4.2
+        assert clips[0].end_s == 9.8
+        assert clips[0].text == "Wir fahren morgen nach Berlin."
+        assert clips[0].source == "exam.mp4"
 
     def test_zero_length_segments_do_not_crash(self) -> None:
-        self.assertEqual(
-            audio.segments_to_clips([segment("Hallo hier ist Frank", 500, 500)],
-                                    "x.mp4"), [])
+        assert audio.segments_to_clips([segment("Hallo hier ist Frank", 500, 500)], "x.mp4") == []
 
 
 class TestFallbackDiscipline(unittest.TestCase):
@@ -79,7 +84,7 @@ class TestFallbackDiscipline(unittest.TestCase):
         init_db(self.conn)
 
     def test_no_clips_means_no_match_rather_than_a_wrong_one(self) -> None:
-        self.assertIsNone(audio.find_clip(self.conn, "Der Zug fährt nach Berlin."))
+        assert audio.find_clip(self.conn, "Der Zug fährt nach Berlin.") is None
 
     def test_threshold_sits_above_the_paraphrase_band(self) -> None:
         """Measured on this corpus: exact matches score 1.000, related-but-
@@ -88,16 +93,20 @@ class TestFallbackDiscipline(unittest.TestCase):
         At the original 0.72, asking for "Wo ist die Touristeninformation?"
         returned a clip about touristic attractions at 0.834 — a human saying
         something else, which is worse than a robot saying the right thing."""
-        import inspect
         default = inspect.signature(audio.find_clip).parameters["threshold"].default
-        self.assertGreaterEqual(default, 0.90)
-        self.assertEqual(default, audio.CLIP_MATCH_THRESHOLD)
+        assert default >= 0.9
+        assert default == audio.CLIP_MATCH_THRESHOLD
 
     def test_stats_report_toolchain_state(self) -> None:
         state = audio.stats(self.conn)
-        self.assertIn("ready", state)
-        self.assertEqual(set(state["ready"]), {"ffmpeg", "whisper", "model"})
+        assert "ready" in state
+        assert set(state["ready"]) == {"ffmpeg", "whisper", "model"}
 
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_a_failing_media_tool_raises_with_its_message(tmp_path: Path) -> None:
+    with pytest.raises(audio.MediaError, match="no output written|No such file|not installed"):
+        audio.to_wav(tmp_path / "missing.mp4", tmp_path / "out.wav")

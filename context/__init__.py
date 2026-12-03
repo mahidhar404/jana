@@ -24,8 +24,9 @@ class GrammarRule:
 @cache
 def grammar_rules() -> tuple[GrammarRule, ...]:
     data = tomllib.loads((HERE / "grammar_rules.toml").read_text())
-    return tuple(GrammarRule(rule_id, r["meaning"], r["example"])
-                 for rule_id, r in data["rules"].items())
+    return tuple(
+        GrammarRule(rule_id, r["meaning"], r["example"]) for rule_id, r in data["rules"].items()
+    )
 
 
 def rule_ids() -> frozenset[str]:

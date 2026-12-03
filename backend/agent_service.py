@@ -28,9 +28,10 @@ from agent.schemas import (
     TutorTurn,
 )
 from agent.structured import Answer, Checker, german_strings
+from agent.tasks import Scene
 from backend import lexicon
 
-__all__ = ["EMBED_MODEL", "embed", "german_strings"]
+__all__ = ["EMBED_MODEL", "Scene", "embed", "german_strings"]
 
 _clients: dict[str, ModelClient] = {}
 
@@ -62,22 +63,21 @@ def syllabus_check(conn: sqlite3.Connection) -> Checker:
     return lambda text: lexicon.check(text, allowed)
 
 
-def npc_line(conn: sqlite3.Connection, **scene: str) -> Answer[NpcLine]:
-    return tasks.npc_line(authoring(), syllabus_check(conn), **scene)
+def npc_line(conn: sqlite3.Connection, scene: Scene, history: str) -> Answer[NpcLine]:
+    return tasks.npc_line(authoring(), syllabus_check(conn), scene, history)
 
 
 def learner_line(conn: sqlite3.Connection, **scene: str) -> Answer[LearnerLine]:
     return tasks.learner_line(authoring(), syllabus_check(conn), **scene)
 
 
-def tutor_turn(conn: sqlite3.Connection, targets: str,
-               conversation: Messages) -> Answer[TutorTurn]:
-    return tasks.tutor_turn(authoring(), syllabus_check(conn), targets=targets,
-                            conversation=conversation)
+def tutor_turn(conn: sqlite3.Connection, targets: str, conversation: Messages) -> Answer[TutorTurn]:
+    return tasks.tutor_turn(
+        authoring(), syllabus_check(conn), targets=targets, conversation=conversation
+    )
 
 
-def write_exercise(conn: sqlite3.Connection, instruction: str,
-                   contract: str) -> Answer[JsonObject]:
+def write_exercise(conn: sqlite3.Connection, instruction: str, contract: str) -> Answer[JsonObject]:
     return tasks.write_exercise(authoring(), syllabus_check(conn), instruction, contract)
 
 
@@ -111,6 +111,9 @@ def health() -> dict[str, Any]:
     """What the app can reach: the local model, and the remote that authors German."""
     models.load_dotenv()
     remotes = models.configured_remotes()
-    return {"ollama": models.ollama_up(), "local_model": local().name,
-            "remote": bool(remotes),
-            "remote_model": models.client_for(remotes[0]).name if remotes else ""}
+    return {
+        "ollama": models.ollama_up(),
+        "local_model": local().name,
+        "remote": bool(remotes),
+        "remote_model": models.client_for(remotes[0]).name if remotes else "",
+    }

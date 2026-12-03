@@ -26,6 +26,8 @@ TAGS = re.compile(r"<[^>]+>")
 PAIR = re.compile(r"^(.{1,60}?)\s+[-–—]\s+(.{1,80})$")
 ARTICLE = re.compile(r"^(der|die|das)(?:/(?:der|die|das))*\s+(.+)$", re.I)
 GERMANISH = re.compile(r"^[A-Za-zÄÖÜäöüß][A-Za-zÄÖÜäöüß\s/().-]*$")
+# Glossary heads are short and word-like; a longer German side is a sentence.
+MAX_HEAD_WORDS = 4
 
 
 def blocks(path: Path) -> list[str]:
@@ -52,9 +54,9 @@ def orient(left: str, right: str) -> tuple[str, str]:
     if GERMAN_SIDE.match(right) and not GERMAN_SIDE.match(left):
         return right, left
     if right.lower().startswith("to ") and not left.lower().startswith("to "):
-        return left, right           # already DE - "to do"
+        return left, right  # already DE - "to do"
     if left.lower().startswith("to ") and not right.lower().startswith("to "):
-        return right, left           # "to do" - DE, reversed
+        return right, left  # "to do" - DE, reversed
     return left, right
 
 
@@ -75,24 +77,31 @@ def parse(path: Path) -> list[dict]:
         if not m:
             continue
         de, en = orient(m.group(1).strip(), m.group(2).strip())
-        # Reject sentences and junk: glossary heads are short and word-like.
-        if len(de.split()) > 4 or not GERMANISH.match(de):
+        if len(de.split()) > MAX_HEAD_WORDS or not GERMANISH.match(de):
             continue
         gender, lemma, pos = classify(de, en)
         key = (lemma.lower(), en.lower())
         if key in seen:
             continue
         seen.add(key)
-        rows.append({
-            "lemma": lemma, "pos": pos, "gender": gender,
-            "sense_gloss_en": en, "source": str(path.relative_to(CORPUS_ROOT)),
-        })
+        rows.append(
+            {
+                "lemma": lemma,
+                "pos": pos,
+                "gender": gender,
+                "sense_gloss_en": en,
+                "source": str(path.relative_to(CORPUS_ROOT)),
+            }
+        )
     return rows
 
 
 def find_files() -> list[Path]:
-    return sorted(p for p in CORPUS_ROOT.rglob("*.html")
-                  if any(s in fold(p.name) for s in GLOSS_NAME_SUBSTRINGS))
+    return sorted(
+        p
+        for p in CORPUS_ROOT.rglob("*.html")
+        if any(s in fold(p.name) for s in GLOSS_NAME_SUBSTRINGS)
+    )
 
 
 def load(conn: sqlite3.Connection, rows: list[dict], cefr: str | None = None) -> int:
@@ -102,8 +111,14 @@ def load(conn: sqlite3.Connection, rows: list[dict], cefr: str | None = None) ->
             """INSERT OR IGNORE INTO item
                (lemma, pos, gender, sense_gloss_en, cefr_level, item_type, source)
                VALUES (?, ?, ?, ?, ?, 'vocab', ?)""",
-            (r["lemma"], r["pos"], r["gender"], r["sense_gloss_en"],
-             cefr or _cefr_from_source(r["source"]), r["source"]),
+            (
+                r["lemma"],
+                r["pos"],
+                r["gender"],
+                r["sense_gloss_en"],
+                cefr or _cefr_from_source(r["source"]),
+                r["source"],
+            ),
         )
         n += cur.rowcount
     conn.commit()
@@ -135,8 +150,9 @@ def main() -> None:
 
     nouns = sum(1 for r in all_rows if r["gender"])
     verbs = sum(1 for r in all_rows if r["pos"] == "verb")
-    print(f"\n{len(all_rows)} pairs from {len(files)} files "
-          f"({nouns} gendered nouns, {verbs} verbs)")
+    print(
+        f"\n{len(all_rows)} pairs from {len(files)} files ({nouns} gendered nouns, {verbs} verbs)"
+    )
 
     if args.dry_run:
         for r in all_rows[:12]:

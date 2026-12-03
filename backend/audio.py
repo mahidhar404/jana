@@ -36,13 +36,14 @@ none. `find_clip()` is the lookup; the fallback lives in the browser.
 from __future__ import annotations
 
 import json
-import os
 import re
 import shutil
 import sqlite3
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+
+from backend import db, memory
 
 WHISPER_HOME = Path.home() / ".cache" / "jana" / "whisper.cpp"
 WHISPER_BIN_CANDIDATES = (
@@ -103,40 +104,78 @@ def ready() -> dict[str, bool]:
     }
 
 
+class MediaError(RuntimeError):
+    """ffmpeg or whisper failed on one source; the batch skips it and says so."""
+
+
+def _run(command: list[str], produces: Path) -> None:
+    tool = shutil.which(command[0])
+    if tool is None:
+        raise MediaError(f"{command[0]} is not installed")
+    result = subprocess.run(  # noqa: S603 - fixed arguments from this module, no shell
+        [tool, *command[1:]], capture_output=True, text=True, check=False
+    )
+    if result.returncode != 0 or not produces.exists():
+        detail = result.stderr.strip().splitlines()[-1:] or ["no output written"]
+        raise MediaError(f"{Path(command[0]).name}: {detail[0]}")
+
+
 # --------------------------------------------------------------- extraction
-def to_wav(source: Path, destination: Path) -> bool:
-    """Extract 16 kHz mono PCM. Returns False rather than raising on bad input."""
+def to_wav(source: Path, destination: Path) -> None:
+    """Extract 16 kHz mono PCM."""
     destination.parent.mkdir(parents=True, exist_ok=True)
-    result = subprocess.run(
-        ["ffmpeg", "-nostdin", "-loglevel", "error", "-y", "-i", str(source),
-         "-vn", "-ac", "1", "-ar", str(SAMPLE_RATE), "-c:a", "pcm_s16le",
-         str(destination)],
-        capture_output=True)
-    return result.returncode == 0 and destination.exists()
+    _run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-y",
+            "-i",
+            str(source),
+            "-vn",
+            "-ac",
+            "1",
+            "-ar",
+            str(SAMPLE_RATE),
+            "-c:a",
+            "pcm_s16le",
+            str(destination),
+        ],
+        destination,
+    )
 
 
 def transcribe(wav: Path, threads: int = 8) -> list[dict]:
-    """German transcription with timestamps. Returns [] if anything goes wrong."""
+    """German transcription with timestamps."""
     binary = whisper_bin()
     if binary is None or not MODEL.exists():
-        return []
+        raise MediaError("whisper or its model is missing")
     stem = wav.with_suffix("")
-    result = subprocess.run(
-        [str(binary), "-m", str(MODEL), "-f", str(wav),
-         "-l", "de",                 # the whole point: German, not auto-detect
-         "-oj", "-of", str(stem),
-         # No -nt: that flag suppresses timestamps and makes whisper emit
-         # coarse 30-second chunks instead of utterances. The timestamps are
-         # the entire reason for running this.
-         "-t", str(threads), "-np"],
-        capture_output=True)
     output = stem.with_suffix(".json")
-    if result.returncode != 0 or not output.exists():
-        return []
+    _run(
+        [
+            str(binary),
+            "-m",
+            str(MODEL),
+            "-f",
+            str(wav),
+            "-l",
+            "de",  # the whole point: German, not auto-detect
+            "-oj",
+            "-of",
+            str(stem),
+            # No -nt: that flag suppresses timestamps and makes whisper emit
+            # coarse 30-second chunks instead of utterances. The timestamps are
+            # the entire reason for running this.
+            "-t",
+            str(threads),
+            "-np",
+        ],
+        output,
+    )
     try:
         data = json.loads(output.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
-        return []
     finally:
         output.unlink(missing_ok=True)
     return data.get("transcription", [])
@@ -149,7 +188,9 @@ def _seconds(offsets: dict) -> tuple[float, float]:
 GERMAN_HINT = re.compile(
     r"\b(der|die|das|und|ist|nicht|ich|sie|wir|ein|eine|mit|für|auf|zu|von|"
     r"haben|hat|sind|war|kann|wird|dem|den|im|am|sich|aber|auch|noch|schon|"
-    r"wenn|dass|weil|man|es|er|ihr|mir|mich|sehr|hier|jetzt)\b", re.I)
+    r"wenn|dass|weil|man|es|er|ihr|mir|mich|sehr|hier|jetzt)\b",
+    re.I,
+)
 
 # The German-dense courses are dense, not pure — the instructor still explains
 # in English, and an English sentence that *quotes* German passed a
@@ -160,7 +201,9 @@ GERMAN_HINT = re.compile(
 ENGLISH_HINT = re.compile(
     r"\b(the|and|is|of|to|that|this|you|we|it|for|with|so|means|word|"
     r"because|about|would|there|here|what|when|which|they|have|has|"
-    r"english|german|sentence|example|means)\b", re.I)
+    r"english|german|sentence|example|means)\b",
+    re.I,
+)
 
 
 def looks_german(text: str) -> bool:
@@ -199,16 +242,32 @@ def segments_to_clips(segments: list[dict], source: str) -> list[Clip]:
     return clips
 
 
-def cut(wav: Path, clip: Clip, destination: Path) -> bool:
+def cut(wav: Path, clip: Clip, destination: Path) -> None:
     """Cut one utterance out of the extracted audio, as mp3 for the browser."""
     destination.parent.mkdir(parents=True, exist_ok=True)
-    result = subprocess.run(
-        ["ffmpeg", "-nostdin", "-loglevel", "error", "-y",
-         "-ss", f"{clip.start_s:.2f}", "-to", f"{clip.end_s:.2f}",
-         "-i", str(wav), "-ac", "1", "-ar", "22050", "-b:a", "64k",
-         str(destination)],
-        capture_output=True)
-    return result.returncode == 0 and destination.exists()
+    _run(
+        [
+            "ffmpeg",
+            "-nostdin",
+            "-loglevel",
+            "error",
+            "-y",
+            "-ss",
+            f"{clip.start_s:.2f}",
+            "-to",
+            f"{clip.end_s:.2f}",
+            "-i",
+            str(wav),
+            "-ac",
+            "1",
+            "-ar",
+            "22050",
+            "-b:a",
+            "64k",
+            str(destination),
+        ],
+        destination,
+    )
 
 
 # ------------------------------------------------------------------ storage
@@ -217,33 +276,15 @@ def save(conn: sqlite3.Connection, clip: Clip, path: str) -> int:
         """INSERT OR IGNORE INTO clip
                (source, start_s, end_s, text, path, created_at)
            VALUES (?, ?, ?, ?, ?, datetime('now'))""",
-        (clip.source, clip.start_s, clip.end_s, clip.text, path))
+        (clip.source, clip.start_s, clip.end_s, clip.text, path),
+    )
     conn.commit()
     if cursor.rowcount:
-        clip_id = int(cursor.lastrowid)
-        _embed(conn, clip_id, clip.text)
+        clip_id = db.inserted_id(cursor)
+        memory.remember(conn, "clip", clip_id, clip.text)
         return clip_id
     row = conn.execute("SELECT id FROM clip WHERE path = ?", (path,)).fetchone()
     return int(row["id"]) if row else 0
-
-
-def _embed(conn: sqlite3.Connection, clip_id: int, text: str) -> None:
-    """Index the utterance so a sentence can find the recording that says it."""
-    try:
-        from backend import memory
-
-        vectors = memory.embed([text])
-        if not vectors:
-            return
-        conn.execute(
-            """INSERT OR REPLACE INTO embedding
-                   (kind, ref_id, text, model, dim, vector, created_at)
-               VALUES ('clip', ?, ?, ?, ?, ?, datetime('now'))""",
-            (clip_id, text[:400], memory.EMBED_MODEL, len(vectors[0]),
-             vectors[0].tobytes()))
-        conn.commit()
-    except Exception:
-        pass
 
 
 # Where the threshold comes from, measured against this corpus rather than
@@ -259,34 +300,42 @@ def _embed(conn: sqlite3.Connection, clip_id: int, text: str) -> None:
 CLIP_MATCH_THRESHOLD = 0.95
 
 
-def find_clip(conn: sqlite3.Connection, sentence: str,
-              threshold: float = CLIP_MATCH_THRESHOLD) -> dict | None:
+def find_clip(
+    conn: sqlite3.Connection, sentence: str, threshold: float = CLIP_MATCH_THRESHOLD
+) -> dict | None:
     """The recording of this sentence, if one exists. Not a similar one."""
     try:
-        from backend import memory
-
         hits = memory.search(conn, sentence, kinds=("clip",), limit=1)
     except Exception:
         return None
     if not hits or hits[0].score < threshold:
         return None
-    row = conn.execute("SELECT * FROM clip WHERE id = ?",
-                       (hits[0].ref_id,)).fetchone()
+    row = conn.execute("SELECT * FROM clip WHERE id = ?", (hits[0].ref_id,)).fetchone()
     if row is None:
         return None
-    return {"clip_id": row["id"], "text": row["text"], "path": row["path"],
-            "source": row["source"], "score": hits[0].score,
-            "seconds": round(row["end_s"] - row["start_s"], 1)}
+    return {
+        "clip_id": row["id"],
+        "text": row["text"],
+        "path": row["path"],
+        "source": row["source"],
+        "score": hits[0].score,
+        "seconds": round(row["end_s"] - row["start_s"], 1),
+    }
 
 
 def random_clip(conn: sqlite3.Connection, max_seconds: float = 12.0) -> dict | None:
     row = conn.execute(
-        "SELECT * FROM clip WHERE (end_s - start_s) <= ? ORDER BY random() LIMIT 1",
-        (max_seconds,)).fetchone()
+        "SELECT * FROM clip WHERE (end_s - start_s) <= ? ORDER BY random() LIMIT 1", (max_seconds,)
+    ).fetchone()
     if row is None:
         return None
-    return {"clip_id": row["id"], "text": row["text"], "path": row["path"],
-            "source": row["source"], "seconds": round(row["end_s"] - row["start_s"], 1)}
+    return {
+        "clip_id": row["id"],
+        "text": row["text"],
+        "path": row["path"],
+        "source": row["source"],
+        "seconds": round(row["end_s"] - row["start_s"], 1),
+    }
 
 
 def prune(conn: sqlite3.Connection) -> int:
@@ -301,8 +350,7 @@ def prune(conn: sqlite3.Connection) -> int:
         if looks_german(row["text"]):
             continue
         Path(row["path"]).unlink(missing_ok=True)
-        conn.execute("DELETE FROM embedding WHERE kind='clip' AND ref_id = ?",
-                     (row["id"],))
+        conn.execute("DELETE FROM embedding WHERE kind='clip' AND ref_id = ?", (row["id"],))
         conn.execute("DELETE FROM clip WHERE id = ?", (row["id"],))
         removed += 1
     conn.commit()
@@ -315,7 +363,8 @@ def stats(conn: sqlite3.Connection) -> dict:
     ).fetchone()
     by_source = conn.execute(
         """SELECT source, count(*) n FROM clip
-           GROUP BY source ORDER BY 2 DESC LIMIT 12""").fetchall()
+           GROUP BY source ORDER BY 2 DESC LIMIT 12"""
+    ).fetchall()
     return {
         "clips": row["n"],
         "minutes": round(row["s"] / 60.0, 1),

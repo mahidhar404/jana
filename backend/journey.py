@@ -22,12 +22,12 @@ from backend.story import ARC, TURNS_PER_DAY, day_vocabulary
 # who can see "Act II · Finding a rhythm" on day 14 has a reason to open day 15
 # that "theme: Gesundheit" will never supply.
 ACTS: list[dict[str, Any]] = [
-    {"id": 1, "name": "Arrival",           "place": "Frankfurt → Berlin", "from_day": 1,  "to_day": 10},
-    {"id": 2, "name": "Finding a rhythm",  "place": "Neukölln",           "from_day": 11, "to_day": 20},
-    {"id": 3, "name": "Making a life",     "place": "The city",           "from_day": 21, "to_day": 30},
-    {"id": 4, "name": "Settling in",       "place": "Berlin",             "from_day": 31, "to_day": 40},
-    {"id": 5, "name": "Belonging",         "place": "Kreuzberg",          "from_day": 41, "to_day": 50},
-    {"id": 6, "name": "The last stretch",  "place": "The exam centre",    "from_day": 51, "to_day": 60},
+    {"id": 1, "name": "Arrival", "place": "Frankfurt → Berlin", "from_day": 1, "to_day": 10},
+    {"id": 2, "name": "Finding a rhythm", "place": "Neukölln", "from_day": 11, "to_day": 20},
+    {"id": 3, "name": "Making a life", "place": "The city", "from_day": 21, "to_day": 30},
+    {"id": 4, "name": "Settling in", "place": "Berlin", "from_day": 31, "to_day": 40},
+    {"id": 5, "name": "Belonging", "place": "Kreuzberg", "from_day": 41, "to_day": 50},
+    {"id": 6, "name": "The last stretch", "place": "The exam centre", "from_day": 51, "to_day": 60},
 ]
 
 # Every fifth day is a checkpoint: exam format, real timing. Not a reward and
@@ -41,8 +41,15 @@ CODEX_LIST_LIMIT = 800
 # Minutes the activity rack claims. These are pacing, not a timer: the episode
 # is as long as the conversation, the drills as long as the queue.
 MINUTES = {
-    "episode": 15, "vocabulary": 5, "listening": 8, "reading": 10,
-    "writing": 12, "speaking": 8, "grammar": 8, "due": 6, "checkpoint": 20,
+    "episode": 15,
+    "vocabulary": 5,
+    "listening": 8,
+    "reading": 10,
+    "writing": 12,
+    "speaking": 8,
+    "grammar": 8,
+    "due": 6,
+    "checkpoint": 20,
 }
 
 
@@ -68,13 +75,12 @@ def _learner_turns(conn: sqlite3.Connection, day_id: int) -> int:
 
 
 def _new_words(conn: sqlite3.Connection, day_id: int) -> int:
-    return conn.execute(
-        "SELECT count(*) FROM story_vocab WHERE day_id = ?", (day_id,)
-    ).fetchone()[0]
+    return conn.execute("SELECT count(*) FROM story_vocab WHERE day_id = ?", (day_id,)).fetchone()[
+        0
+    ]
 
 
-def today_number(opened: dict[int, sqlite3.Row],
-                 turns: dict[int, int]) -> int:
+def today_number(opened: dict[int, sqlite3.Row], turns: dict[int, int]) -> int:
     """The first incomplete day. Sequential on purpose — the app decides."""
     for n in range(1, len(ARC) + 1):
         row = opened.get(n)
@@ -102,18 +108,20 @@ def build(conn: sqlite3.Connection) -> dict[str, Any]:
             state = "today"
         else:
             state = "locked"
-        days.append({
-            "day": n,
-            "title": title,
-            "setting": setting,
-            "npc": npc,
-            "theme": theme,
-            "state": state,
-            "checkpoint": n % CHECKPOINT_EVERY == 0,
-            "turns_used": learner,
-            "turns_target": TURNS_PER_DAY,
-            "new_words": words.get(n, 0),
-        })
+        days.append(
+            {
+                "day": n,
+                "title": title,
+                "setting": setting,
+                "npc": npc,
+                "theme": theme,
+                "state": state,
+                "checkpoint": n % CHECKPOINT_EVERY == 0,
+                "turns_used": learner,
+                "turns_target": TURNS_PER_DAY,
+                "new_words": words.get(n, 0),
+            }
+        )
 
     due = conn.execute(
         "SELECT count(*) FROM item_state WHERE due_at <= datetime('now')"
@@ -122,9 +130,7 @@ def build(conn: sqlite3.Connection) -> dict[str, Any]:
     # item_state is keyed (item_id, modality). Counting rows here reports
     # "0 words to B1" once a learner has practised more than half the pool
     # in both text and audio, while hundreds of lemmas are untouched.
-    tracked = conn.execute(
-        "SELECT count(DISTINCT item_id) FROM item_state"
-    ).fetchone()[0]
+    tracked = conn.execute("SELECT count(DISTINCT item_id) FROM item_state").fetchone()[0]
 
     return {
         "today": today,
@@ -162,51 +168,92 @@ def day_detail(conn: sqlite3.Connection, day: int) -> dict[str, Any]:
         vocab = day_vocabulary(conn, day)
 
     who = node["npc"].split(",")[-1].strip()
-    cta = "replay" if node["state"] == "done" else (
-        "resume" if node["turns_used"] else "start")
+    cta = "replay" if node["state"] == "done" else ("resume" if node["turns_used"] else "start")
 
     activities: list[dict[str, Any]] = []
     if node["state"] != "locked":
-        activities.append({
-            "kind": "episode", "hero": True, "minutes": MINUTES["episode"],
-            "turns": node["turns_target"], "cta": cta, "who": who,
-        })
-        activities.append({
-            "kind": "vocabulary", "hero": False, "minutes": MINUTES["vocabulary"],
-            "count": len(vocab) or node["new_words"], "who": who,
-        })
-        activities.append({
-            "kind": "listening", "hero": False, "minutes": MINUTES["listening"],
-            "real_recording": True,
-        })
-        activities.append({
-            "kind": "reading", "hero": False, "minutes": MINUTES["reading"],
-        })
-        activities.append({
-            "kind": "writing", "hero": False, "minutes": MINUTES["writing"],
-        })
-        activities.append({
-            "kind": "speaking", "hero": False, "minutes": MINUTES["speaking"],
-        })
-        activities.append({
-            "kind": "grammar", "hero": False, "minutes": MINUTES["grammar"],
-        })
-        activities.append({
-            "kind": "due", "hero": False, "minutes": MINUTES["due"],
-            "count": due, "at_risk": at_risk,
-        })
+        activities.append(
+            {
+                "kind": "episode",
+                "hero": True,
+                "minutes": MINUTES["episode"],
+                "turns": node["turns_target"],
+                "cta": cta,
+                "who": who,
+            }
+        )
+        activities.append(
+            {
+                "kind": "vocabulary",
+                "hero": False,
+                "minutes": MINUTES["vocabulary"],
+                "count": len(vocab) or node["new_words"],
+                "who": who,
+            }
+        )
+        activities.append(
+            {
+                "kind": "listening",
+                "hero": False,
+                "minutes": MINUTES["listening"],
+                "real_recording": True,
+            }
+        )
+        activities.append(
+            {
+                "kind": "reading",
+                "hero": False,
+                "minutes": MINUTES["reading"],
+            }
+        )
+        activities.append(
+            {
+                "kind": "writing",
+                "hero": False,
+                "minutes": MINUTES["writing"],
+            }
+        )
+        activities.append(
+            {
+                "kind": "speaking",
+                "hero": False,
+                "minutes": MINUTES["speaking"],
+            }
+        )
+        activities.append(
+            {
+                "kind": "grammar",
+                "hero": False,
+                "minutes": MINUTES["grammar"],
+            }
+        )
+        activities.append(
+            {
+                "kind": "due",
+                "hero": False,
+                "minutes": MINUTES["due"],
+                "count": due,
+                "at_risk": at_risk,
+            }
+        )
         if node["checkpoint"]:
-            activities.append({
-                "kind": "checkpoint", "hero": False,
-                "minutes": MINUTES["checkpoint"],
-            })
+            activities.append(
+                {
+                    "kind": "checkpoint",
+                    "hero": False,
+                    "minutes": MINUTES["checkpoint"],
+                }
+            )
 
     return {
         "day": node,
         "act": act,
         "new_words": [
-            {"lemma": w.get("lemma"), "en": w.get("en") or w.get("gloss"),
-             "gender": w.get("gender")}
+            {
+                "lemma": w.get("lemma"),
+                "en": w.get("en") or w.get("gloss"),
+                "gender": w.get("gender"),
+            }
             for w in vocab
         ],
         "due_today": due,
@@ -241,13 +288,19 @@ def codex(conn: sqlite3.Connection) -> dict[str, Any]:
            LIMIT ?""",
         (CODEX_LIST_LIMIT,),
     ).fetchall()
-    words = [{
-        "lemma": r["lemma"], "gender": r["gender"], "pos": r["pos"],
-        "en": r["en"], "cefr_level": r["cefr_level"],
-        "first_day": r["first_day"],
-        "stability_days": round(r["stability"], 1) if r["stability"] else None,
-        "seen": True,
-    } for r in words_rows]
+    words = [
+        {
+            "lemma": r["lemma"],
+            "gender": r["gender"],
+            "pos": r["pos"],
+            "en": r["en"],
+            "cefr_level": r["cefr_level"],
+            "first_day": r["first_day"],
+            "stability_days": round(r["stability"], 1) if r["stability"] else None,
+            "seen": True,
+        }
+        for r in words_rows
+    ]
 
     people: list[dict[str, Any]] = []
     seen_people: set[str] = set()
@@ -256,16 +309,23 @@ def codex(conn: sqlite3.Connection) -> dict[str, Any]:
     for n, (title, setting, npc, _theme) in enumerate(ARC, start=1):
         if npc not in seen_people:
             seen_people.add(npc)
-            people.append({
-                "name": npc, "role": title, "first_day": n,
-                "unlocked": n in unlocked_days,
-            })
+            people.append(
+                {
+                    "name": npc,
+                    "role": title,
+                    "first_day": n,
+                    "unlocked": n in unlocked_days,
+                }
+            )
         if setting not in seen_places:
             seen_places.add(setting)
-            places.append({
-                "name": setting, "first_day": n,
-                "unlocked": n in unlocked_days,
-            })
+            places.append(
+                {
+                    "name": setting,
+                    "first_day": n,
+                    "unlocked": n in unlocked_days,
+                }
+            )
 
     total_items = conn.execute("SELECT count(*) FROM item").fetchone()[0]
     collected = conn.execute(

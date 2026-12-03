@@ -50,15 +50,17 @@ Reply with JSON only, mapping each word to true (keep) or false (drop):
 
 
 def harvested(conn: sqlite3.Connection) -> list[str]:
-    return [r[0] for r in conn.execute(
-        "SELECT lemma FROM item WHERE source = ? ORDER BY lemma", (SOURCE,))]
+    return [
+        r[0]
+        for r in conn.execute("SELECT lemma FROM item WHERE source = ? ORDER BY lemma", (SOURCE,))
+    ]
 
 
 def verdicts(words: list[str]) -> dict[str, bool]:
     data = agent_service.label_words(
-        INSTRUCTION, json.dumps(words, ensure_ascii=False), max_tokens=1800)
+        INSTRUCTION, json.dumps(words, ensure_ascii=False), max_tokens=1800
+    )
     return {k: bool(v) for k, v in data.items()}
-
 
 
 def drop(conn: sqlite3.Connection, words: list[str]) -> int:
@@ -71,17 +73,16 @@ def drop(conn: sqlite3.Connection, words: list[str]) -> int:
     removed = 0
     for word in words:
         row = conn.execute(
-            "SELECT id FROM item WHERE lemma = ? AND source = ?",
-            (word, SOURCE)).fetchone()
+            "SELECT id FROM item WHERE lemma = ? AND source = ?", (word, SOURCE)
+        ).fetchone()
         if row is None:
             continue
         studied = conn.execute(
-            "SELECT 1 FROM item_state WHERE item_id = ? LIMIT 1",
-            (row["id"],)).fetchone()
+            "SELECT 1 FROM item_state WHERE item_id = ? LIMIT 1", (row["id"],)
+        ).fetchone()
         if studied:
             continue
-        conn.execute("DELETE FROM embedding WHERE kind='item' AND ref_id = ?",
-                     (row["id"],))
+        conn.execute("DELETE FROM embedding WHERE kind='item' AND ref_id = ?", (row["id"],))
         conn.execute("DELETE FROM story_vocab WHERE item_id = ?", (row["id"],))
         conn.execute("DELETE FROM item WHERE id = ?", (row["id"],))
         removed += 1
@@ -102,18 +103,19 @@ def main() -> None:
     rejected: list[str] = []
     started = time.perf_counter()
     for offset in range(0, len(words), BATCH):
-        chunk = words[offset:offset + BATCH]
+        chunk = words[offset : offset + BATCH]
         result = verdicts(chunk)
         bad = [w for w in chunk if result.get(w) is False]
         rejected += bad
         if not args.dry_run and bad:
             drop(conn, bad)
-        print(f"  {offset + len(chunk):5d}/{len(words)}  dropped={len(rejected)}",
-              flush=True)
+        print(f"  {offset + len(chunk):5d}/{len(words)}  dropped={len(rejected)}", flush=True)
 
     total = conn.execute("SELECT count(*) FROM item").fetchone()[0]
-    print(f"\n{'would drop' if args.dry_run else 'dropped'} {len(rejected)} "
-          f"in {time.perf_counter() - started:.0f}s · {total} items remain")
+    print(
+        f"\n{'would drop' if args.dry_run else 'dropped'} {len(rejected)} "
+        f"in {time.perf_counter() - started:.0f}s · {total} items remain"
+    )
     print("  sample:", rejected[:20])
 
 

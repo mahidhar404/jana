@@ -53,12 +53,11 @@ def candidates(conn: sqlite3.Connection, limit: int | None = None) -> list[str]:
     function_words = {lexicon._fold(w) for w in lexicon.FUNCTION_WORDS}
 
     out: list[str] = []
-    for (token,) in conn.execute(
-            "SELECT token FROM syllabus_token ORDER BY token"):
+    for (token,) in conn.execute("SELECT token FROM syllabus_token ORDER BY token"):
         if len(token) < MIN_LENGTH or token in known or token in function_words:
             continue
         if not re.fullmatch(r"[a-zäöüß]+", token):
-            continue          # capitalised words are nouns the parser already had
+            continue  # capitalised words are nouns the parser already had
         # An inflection of something we hold is not new vocabulary.
         if wordlookup.lookup(conn, token, index).found:
             continue
@@ -70,19 +69,28 @@ def candidates(conn: sqlite3.Connection, limit: int | None = None) -> list[str]:
 
 def classify(words: list[str]) -> dict[str, dict]:
     data = agent_service.label_words(
-        INSTRUCTION, json.dumps(words, ensure_ascii=False), max_tokens=2000)
+        INSTRUCTION, json.dumps(words, ensure_ascii=False), max_tokens=2000
+    )
     return data
 
 
-
 GERMAN_CHARS = re.compile(r"[äöüßÄÖÜ]")
-POS_MAP = {"adjective": "other", "adverb": "other", "particle": "other",
-           "conjunction": "other", "preposition": "other", "pronoun": "other",
-           "verb": "verb", "noun": "noun", "numeral": "other"}
+POS_MAP = {
+    "adjective": "other",
+    "adverb": "other",
+    "particle": "other",
+    "conjunction": "other",
+    "preposition": "other",
+    "pronoun": "other",
+    "verb": "verb",
+    "noun": "noun",
+    "numeral": "other",
+}
 
 
-def load(conn: sqlite3.Connection, verdicts: dict[str, dict], source: str,
-         tier: str) -> tuple[int, int]:
+def load(
+    conn: sqlite3.Connection, verdicts: dict[str, dict], source: str, tier: str
+) -> tuple[int, int]:
     added = rejected = 0
     for word, verdict in verdicts.items():
         if not isinstance(verdict, dict):
@@ -91,21 +99,25 @@ def load(conn: sqlite3.Connection, verdicts: dict[str, dict], source: str,
         # A gloss equal to the word is the model echoing the prompt, not
         # translating it — and umlauts alone do not catch that, because plenty
         # of German words have none.
-        if (not verdict.get("base") or not gloss
-                or GERMAN_CHARS.search(gloss)
-                or gloss.casefold() == word.casefold()):
+        if (
+            not verdict.get("base")
+            or not gloss
+            or GERMAN_CHARS.search(gloss)
+            or gloss.casefold() == word.casefold()
+        ):
             rejected += 1
             continue
         pos = POS_MAP.get(str(verdict.get("pos", "")).lower(), "other")
         if pos == "noun":
-            rejected += 1        # nouns need gender; the noun parser owns those
+            rejected += 1  # nouns need gender; the noun parser owns those
             continue
         cursor = conn.execute(
             """INSERT OR IGNORE INTO item
                (lemma, pos, gender, sense_gloss_en, cefr_level, item_type,
                 source, gloss_source)
                VALUES (?, ?, NULL, ?, 'B1', 'vocab', ?, ?)""",
-            (word, pos, gloss, source, tier))
+            (word, pos, gloss, source, tier),
+        )
         added += cursor.rowcount
     conn.commit()
     return added, rejected
@@ -128,23 +140,24 @@ def main() -> None:
         for word in todo[:20]:
             verdict = verdicts.get(word, {})
             mark = "keep" if verdict.get("base") else "drop"
-            print(f"    {mark}  {word:20s} {verdict.get('pos', '?'):10s} "
-                  f"{verdict.get('en', '')}")
+            print(f"    {mark}  {word:20s} {verdict.get('pos', '?'):10s} {verdict.get('en', '')}")
         return
 
     added = rejected = 0
     started = time.perf_counter()
     for offset in range(0, len(todo), BATCH):
-        chunk = todo[offset:offset + BATCH]
+        chunk = todo[offset : offset + BATCH]
         got, lost = load(conn, classify(chunk), "goethe:wortliste-bare", tier)
         added += got
         rejected += lost
-        print(f"  {offset + len(chunk):5d}/{len(todo)}  added={added} "
-              f"not-base={rejected}", flush=True)
+        print(
+            f"  {offset + len(chunk):5d}/{len(todo)}  added={added} not-base={rejected}", flush=True
+        )
 
     total = conn.execute("SELECT count(*) FROM item").fetchone()[0]
-    print(f"\ndone in {time.perf_counter() - started:.0f}s · "
-          f"{added} new lemmas · {total} items total")
+    print(
+        f"\ndone in {time.perf_counter() - started:.0f}s · {added} new lemmas · {total} items total"
+    )
 
 
 if __name__ == "__main__":

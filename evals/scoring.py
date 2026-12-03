@@ -41,8 +41,9 @@ class Verdict:
 
     @property
     def passed(self) -> bool:
-        return self.schema_valid and self.detected_right and self.corrected_right \
-            and self.rule_right
+        return (
+            self.schema_valid and self.detected_right and self.corrected_right and self.rule_right
+        )
 
 
 def normalise(sentence: str) -> str:
@@ -57,10 +58,7 @@ def judge(case: EvalCase, attempt: Attempt) -> Verdict:
     detected = out.has_error == case.has_error
     accepted = {normalise(s) for s in case.expected_corrected}
     corrected = normalise(out.corrected_sentence) in accepted
-    if case.has_error:
-        rule = any(e.rule_id == case.rule_id for e in out.errors)
-    else:
-        rule = not out.errors
+    rule = any(e.rule_id == case.rule_id for e in out.errors) if case.has_error else not out.errors
     return Verdict(True, detected, corrected, rule)
 
 
@@ -84,12 +82,14 @@ def measures(cases: list[EvalCase], attempts: list[Attempt]) -> dict[str, float 
         "pass_all_k": _rate([all(runs) for runs in per_case.values()]),
         "schema_validity": _rate([v.schema_valid for *_, v in verdicts]),
         "detection_precision": _rate([c.has_error for c in flagged]),
-        "detection_recall": _rate([a.output is not None and a.output.has_error
-                                   for _, a in with_error]),
+        "detection_recall": _rate(
+            [a.output is not None and a.output.has_error for _, a in with_error]
+        ),
         "correction_accuracy": _rate([v.corrected_right for *_, v in verdicts]),
         "rule_accuracy": _rate([v.rule_right for c, _, v in verdicts if c.has_error]),
-        "false_alarm_rate": _rate([a.output is not None and a.output.has_error
-                                   for c, a, _ in verdicts if not c.has_error]),
+        "false_alarm_rate": _rate(
+            [a.output is not None and a.output.has_error for c, a, _ in verdicts if not c.has_error]
+        ),
         "mean_latency_ms": fmean([a.latency_ms for a in ok]) if ok else None,
         "mean_input_tokens": fmean([a.input_tokens for a in ok]) if ok else None,
         "mean_output_tokens": fmean([a.output_tokens for a in ok]) if ok else None,
@@ -98,7 +98,10 @@ def measures(cases: list[EvalCase], attempts: list[Attempt]) -> dict[str, float 
 
 def by_rule(cases: list[EvalCase], attempts: list[Attempt]) -> dict[str, dict]:
     rules = sorted({c.rule_id for c in cases})
-    return {rule: measures([c for c in cases if c.rule_id == rule],
-                           [a for a in attempts
-                            if any(c.id == a.case_id and c.rule_id == rule for c in cases)])
-            for rule in rules}
+    return {
+        rule: measures(
+            [c for c in cases if c.rule_id == rule],
+            [a for a in attempts if any(c.id == a.case_id and c.rule_id == rule for c in cases)],
+        )
+        for rule in rules
+    }

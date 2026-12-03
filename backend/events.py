@@ -11,30 +11,34 @@ from __future__ import annotations
 
 import json
 import sqlite3
-from datetime import datetime, timezone
-from typing import Any, Iterator
+from collections.abc import Iterator
+from datetime import UTC, datetime
+from typing import Any
+
+from backend import db
 
 # FSRS grade scale, recorded from day 1 so no log migration is needed on Day 3.
 AGAIN, HARD, GOOD, EASY = 1, 2, 3, 4
 
 KINDS = {
-    "session_started",   # {session_id, date}
-    "session_ended",     # {session_id, n_attempts}
-    "item_introduced",   # {item_id, modality, rung}
-    "exposure",          # {item_id, modality, rung, exercise_id}
-    "attempt",           # {item_id, modality, rung, exercise_id, response,
-                         #  correct, grade, latency_ms}
-    "grader_override",   # {attempt_event_id, item_id, machine_correct,
-                         #  learner_correct, response, reference}
+    "session_started",  # {session_id, date}
+    "session_ended",  # {session_id, n_attempts}
+    "item_introduced",  # {item_id, modality, rung}
+    "exposure",  # {item_id, modality, rung, exercise_id}
+    "attempt",  # {item_id, modality, rung, exercise_id, response,
+    #  correct, grade, latency_ms}
+    "grader_override",  # {attempt_event_id, item_id, machine_correct,
+    #  learner_correct, response, reference}
 }
 
 
 def now() -> str:
-    return datetime.now(timezone.utc).isoformat(timespec="milliseconds")
+    return datetime.now(UTC).isoformat(timespec="milliseconds")
 
 
-def append(conn: sqlite3.Connection, kind: str, payload: dict[str, Any],
-           ts: str | None = None) -> int:
+def append(
+    conn: sqlite3.Connection, kind: str, payload: dict[str, Any], ts: str | None = None
+) -> int:
     if kind not in KINDS:
         raise ValueError(f"unknown event kind {kind!r}; add it to events.KINDS")
     cur = conn.execute(
@@ -42,11 +46,12 @@ def append(conn: sqlite3.Connection, kind: str, payload: dict[str, Any],
         (ts or now(), kind, json.dumps(payload, ensure_ascii=False, sort_keys=True)),
     )
     conn.commit()
-    return int(cur.lastrowid)
+    return db.inserted_id(cur)
 
 
-def replay(conn: sqlite3.Connection, kinds: tuple[str, ...] | None = None,
-           since_id: int = 0) -> Iterator[tuple[int, str, str, dict[str, Any]]]:
+def replay(
+    conn: sqlite3.Connection, kinds: tuple[str, ...] | None = None, since_id: int = 0
+) -> Iterator[tuple[int, str, str, dict[str, Any]]]:
     """Yield (id, ts, kind, payload) in log order."""
     sql = "SELECT id, ts, kind, payload_json FROM event WHERE id > ?"
     args: list[Any] = [since_id]

@@ -36,9 +36,12 @@ def run(args: argparse.Namespace) -> int:
     if args.only:
         cases = [c for c in cases if c.id.startswith(args.only)]
     print(f"{len(cases)} cases x k={args.k} on {client.name}", file=sys.stderr)
-    attempts = runner.run(cases, client, args.k,
-                          lambda done, total: print(f"\r  {done}/{total}", end="",
-                                                    file=sys.stderr))
+    attempts = runner.run(
+        cases,
+        client,
+        args.k,
+        lambda done, total: print(f"\r  {done}/{total}", end="", file=sys.stderr),
+    )
     print(file=sys.stderr)
     record = report.record(path, cases, attempts, client.name, args.k)
     RUNS.mkdir(exist_ok=True)
@@ -55,7 +58,7 @@ def baseline(args: argparse.Namespace) -> int:
     BASELINES.mkdir(exist_ok=True)
     target = BASELINES / f"{_slug(record['meta']['model'])}.json"
     target.write_text(json.dumps(record, indent=2, ensure_ascii=False))
-    print(f"baseline written: {target.relative_to(HERE.parent)}")
+    print(f"baseline written: {target}")
     return 0
 
 
@@ -79,12 +82,14 @@ def check(args: argparse.Namespace) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(prog="evals", description=__doc__,
-                                     formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        prog="evals", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("run")
-    p.add_argument("--model", required=True, choices=["ollama", "anthropic", "deepseek",
-                                                      "openrouter"])
+    p.add_argument(
+        "--model", required=True, choices=["ollama", "anthropic", "deepseek", "openrouter"]
+    )
     p.add_argument("--model-name", help="override the provider's default model")
     p.add_argument("--k", type=int, default=5)
     p.add_argument("--cases", default="grammar_core.jsonl")

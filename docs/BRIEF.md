@@ -118,16 +118,18 @@ Every model sits behind one interface so the eval harness can swap them:
 ```python
 class ModelClient(Protocol):
     name: str
+
     def generate(self, prompt: str, schema: type[BaseModel]) -> GenerationResult: ...
+
 
 @dataclass
 class GenerationResult:
-    output: dict          # parsed, schema-valid JSON
+    output: dict  # parsed, schema-valid JSON
     raw_text: str
     latency_ms: int
     input_tokens: int
     output_tokens: int
-    error: str | None     # set if the output failed schema validation
+    error: str | None  # set if the output failed schema validation
 ```
 
 A schema-validation failure is **recorded, not hidden**. It counts as a failure in the evals.
@@ -141,15 +143,16 @@ This is the most important schema in the project, because most evals grade it.
 
 ```python
 class GrammarError(BaseModel):
-    span: str                 # exact substring of the input that is wrong
-    correction: str           # what it should be
-    rule_id: str              # from the rule taxonomy (section 4)
-    explanation: str          # short, in English, at learner level
+    span: str  # exact substring of the input that is wrong
+    correction: str  # what it should be
+    rule_id: str  # from the rule taxonomy (section 4)
+    explanation: str  # short, in English, at learner level
+
 
 class CorrectionResult(BaseModel):
     has_error: bool
     errors: list[GrammarError]
-    corrected_sentence: str   # the full corrected sentence (or the input, if correct)
+    corrected_sentence: str  # the full corrected sentence (or the input, if correct)
 ```
 
 ---

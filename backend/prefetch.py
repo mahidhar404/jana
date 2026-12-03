@@ -22,17 +22,19 @@ import time
 from backend import bank, teile
 from backend.db import connect, init_db
 
-SLOTS = [("lesen", t) for t in (3, 4, 5)] + \
-        [("hoeren", t) for t in (2, 4)] + \
-        [("schreiben", 3), ("sprechen", 3)]
+SLOTS = (
+    [("lesen", t) for t in (3, 4, 5)]
+    + [("hoeren", t) for t in (2, 4)]
+    + [("schreiben", 3), ("sprechen", 3)]
+)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--want", type=int, default=4,
-                        help="unseen exercises to keep per slot")
-    parser.add_argument("--day", type=int, default=None,
-                        help="anchor generated tasks to this story day")
+    parser.add_argument("--want", type=int, default=4, help="unseen exercises to keep per slot")
+    parser.add_argument(
+        "--day", type=int, default=None, help="anchor generated tasks to this story day"
+    )
     args = parser.parse_args()
 
     conn = connect()
@@ -47,12 +49,16 @@ def main() -> None:
         added = teile.stock(conn, modul, teil, args.day, args.want)
         made += added
         state = "stalled" if added == 0 else "ok"
-        print(f"  {modul} Teil {teil}: +{added} → {bank.count(conn, modul, teil)} "
-              f"unseen  ({state})", flush=True)
+        print(
+            f"  {modul} Teil {teil}: +{added} → {bank.count(conn, modul, teil)} unseen  ({state})",
+            flush=True,
+        )
 
     summary = bank.stats(conn)
-    print(f"\ngenerated {made} in {time.perf_counter() - started:.0f}s · "
-          f"bank holds {summary['total']}")
+    print(
+        f"\ngenerated {made} in {time.perf_counter() - started:.0f}s · "
+        f"bank holds {summary['total']}"
+    )
 
 
 if __name__ == "__main__":

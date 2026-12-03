@@ -25,8 +25,13 @@ def c(text: str, code: str) -> str:
 
 def render(q: Question, progress) -> None:
     print()
-    print(c(f"  #{progress.asked + 1}  ·  {progress.remaining} left  ·  "
-            f"rung {q.rung} · {q.task_type}", "2"))
+    print(
+        c(
+            f"  #{progress.asked + 1}  ·  {progress.remaining} left  ·  "
+            f"rung {q.rung} · {q.task_type}",
+            "2",
+        )
+    )
     print(f"  {c(q.prompt, '1;36')}")
     if q.hint:
         print(c(f"  hint: {q.hint}", "2"))
@@ -66,8 +71,13 @@ def run(conn, seed: int | None = None) -> None:
             if outcome.correct:
                 print(c(f"  richtig{'  · ' + outcome.note if outcome.note else ''}", "32"))
             else:
-                print(c(f"  falsch — {q.prompt} = {outcome.expected}"
-                        f"{'  (' + outcome.note + ')' if outcome.note else ''}", "31"))
+                print(
+                    c(
+                        f"  falsch — {q.prompt} = {outcome.expected}"
+                        f"{'  (' + outcome.note + ')' if outcome.note else ''}",
+                        "31",
+                    )
+                )
     except (EOFError, KeyboardInterrupt):
         print(c("\n\n  interrupted — every answer is already logged\n", "33"))
 

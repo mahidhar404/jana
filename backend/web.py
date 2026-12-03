@@ -26,27 +26,46 @@ learner.
 from __future__ import annotations
 
 import sqlite3
+from collections.abc import Iterator
 from dataclasses import asdict
 from pathlib import Path
-from typing import Any
+from typing import Annotated, Any
 
+import uvicorn
 from fastapi import Depends, FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from backend import agent_service, audio, bank, explain, grammar, journey, memory, modules, story, teile, tutor, wordlookup
-from backend import events
+from backend import (
+    agent_service,
+    audio,
+    bank,
+    events,
+    explain,
+    fsrs,
+    generation,
+    grammar,
+    journey,
+    lexicon,
+    memory,
+    modules,
+    story,
+    teile,
+    tutor,
+    wordlookup,
+)
 from backend.core import Engine, Question
 from backend.db import EXAM_DATE, connect, init_db
-from backend.project import retrievability_on
+from backend.ingest.grammar import curriculum
+from backend.project import rebuild, retrievability_on
 
 STATIC = Path(__file__).parent / "static"
 
 app = FastAPI(title="Jana", docs_url="/api/docs")
 
 
-def get_db():
+def get_db() -> Iterator[sqlite3.Connection]:
     conn = connect()
     init_db(conn)
     try:
@@ -55,10 +74,7 @@ def get_db():
         conn.close()
 
 
-def db() -> sqlite3.Connection:
-    conn = connect()
-    init_db(conn)
-    return conn
+Db = Annotated[sqlite3.Connection, Depends(get_db)]
 
 
 class Answer(BaseModel):
@@ -91,7 +107,7 @@ class GrammarAnswer(BaseModel):
 
 class SelfGrade(BaseModel):
     item_id: int
-    grade: int          # FSRS scale: 1 again, 2 hard, 3 good, 4 easy
+    grade: int  # FSRS scale: 1 again, 2 hard, 3 good, 4 easy
     modality: str = "text"
     rung: int = 1
     latency_ms: int | None = None
@@ -100,6 +116,7 @@ class SelfGrade(BaseModel):
 
 class StoryReply(BaseModel):
     """The reply request carries no text — the other character supplies it."""
+
     day: int | None = None
 
 
@@ -135,14 +152,13 @@ def public(q: Question | None) -> dict[str, Any] | None:
     if not q.options:
         data.pop("answer")
     else:
-        data.pop("answer")          # the answer is among the options anyway
+        data.pop("answer")  # the answer is among the options anyway
     return data
 
 
 def snapshot(engine: Engine | None) -> dict[str, Any]:
     if engine is None:
-        return {"session_id": None, "question": None, "progress": None,
-                "done": True}
+        return {"session_id": None, "question": None, "progress": None, "done": True}
     progress = engine.progress()
     question = engine.next_question()
     return {
@@ -159,8 +175,7 @@ APP_DIR = STATIC / "app"
 # process in production and no CORS surface. `npm run dev` proxies /api to this
 # server, so the same code runs in both modes with no build-time switch.
 if (APP_DIR / "assets").is_dir():
-    app.mount("/app/assets", StaticFiles(directory=APP_DIR / "assets"),
-              name="app-assets")
+    app.mount("/app/assets", StaticFiles(directory=APP_DIR / "assets"), name="app-assets")
 
 
 @app.get("/")
@@ -182,16 +197,21 @@ def legacy() -> FileResponse:
 
 
 @app.get("/api/state")
-def state(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def state(conn: Db) -> dict[str, Any]:
     engine = Engine.open_session(conn)
     if engine is None:
-        return {"session_id": None, "question": None, "progress": None,
-                "done": True, "stats": stats_for(conn)}
+        return {
+            "session_id": None,
+            "question": None,
+            "progress": None,
+            "done": True,
+            "stats": stats_for(conn),
+        }
     return {**snapshot(engine), "stats": stats_for(conn)}
 
 
 @app.post("/api/session")
-def new_session(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def new_session(conn: Db) -> dict[str, Any]:
     engine = Engine.open_session(conn) or Engine.start(conn)
     if engine is None:
         raise HTTPException(404, "nothing due and no new items available")
@@ -199,7 +219,7 @@ def new_session(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
 
 
 @app.post("/api/answer")
-def answer(payload: Answer, conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def answer(conn: Db, payload: Answer) -> dict[str, Any]:
     engine = Engine.resume(conn, payload.session_id)
     outcome = engine.submit(payload.item_id, payload.response, payload.latency_ms)
     body = {**snapshot(engine), "outcome": asdict(outcome)}
@@ -210,16 +230,15 @@ def answer(payload: Answer, conn: sqlite3.Connection = Depends(get_db)) -> dict[
 
 
 @app.post("/api/override")
-def override(payload: Override, conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def override(conn: Db, payload: Override) -> dict[str, Any]:
     """The learner overruling the grader. This log is the §7 eval set."""
     engine = Engine.resume(conn, payload.session_id)
-    event_id = engine.override(payload.attempt_event_id, payload.item_id,
-                               payload.learner_correct)
+    event_id = engine.override(payload.attempt_event_id, payload.item_id, payload.learner_correct)
     return {"logged": event_id}
 
 
 @app.get("/api/stats")
-def stats(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def stats(conn: Db) -> dict[str, Any]:
     return stats_for(conn)
 
 
@@ -231,13 +250,14 @@ def stats_for(conn: sqlite3.Connection) -> dict[str, Any]:
                     WHERE due_at <= datetime('now')) AS due,
                   (SELECT count(*) FROM event WHERE kind='attempt') AS attempts,
                   (SELECT count(*) FROM session WHERE ended_at IS NOT NULL) AS sessions
-        """).fetchone()
+        """
+    ).fetchone()
     forecast = retrievability_on(conn, f"{EXAM_DATE}T09:00:00+00:00")
     return {
         **dict(row),
         "exam_date": EXAM_DATE,
         "predicted_items_on_exam_day": round(sum(r for _, r in forecast)),
-        "strong_on_exam_day": sum(1 for _, r in forecast if r >= 0.9),
+        "strong_on_exam_day": sum(1 for _, r in forecast if r >= fsrs.DESIRED_RETENTION),
     }
 
 
@@ -255,7 +275,7 @@ def ensure_session(conn: sqlite3.Connection) -> int | None:
 
 # ------------------------------------------------------------------ Gespräch
 @app.post("/api/chat")
-def chat(payload: ChatTurn, conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def chat(conn: Db, payload: ChatTurn) -> dict[str, Any]:
     """The conversational tutor. Scheduled: it is handed today's due items."""
     session_id = payload.session_id or ensure_session(conn)
     turn = tutor.reply(conn, payload.history, payload.message, session_id)
@@ -264,25 +284,31 @@ def chat(payload: ChatTurn, conn: sqlite3.Connection = Depends(get_db)) -> dict[
 
 # --------------------------------------------------------------------- Lesen
 @app.get("/api/lesen")
-def lesen(teil: int | None = None, day: int | None = None,
-          conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def lesen(conn: Db, teil: int | None = None, day: int | None = None) -> dict[str, Any]:
     if teil is not None:
         return asdict(modules.lesen_teil(conn, teil, day=day))
     return asdict(modules.lesen(conn, day=day))
 
 
 @app.post("/api/lesen/answer")
-def lesen_answer(payload: ModuleAnswer, conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def lesen_answer(conn: Db, payload: ModuleAnswer) -> dict[str, Any]:
     correct = payload.response.strip() == payload.reference.strip()
-    modules.log_module_attempt(conn, payload.session_id or ensure_session(conn),
-                               payload.item_ids, "lesen", correct, payload.response)
+    modules.log_module_attempt(
+        conn,
+        modules.ModuleAttempt(
+            payload.session_id or ensure_session(conn),
+            payload.item_ids,
+            "lesen",
+            correct,
+            payload.response,
+        ),
+    )
     return {"correct": correct, "expected": payload.reference}
 
 
 # --------------------------------------------------------------------- Hören
 @app.get("/api/hoeren")
-def hoeren(teil: int | None = None, day: int | None = None,
-           conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def hoeren(conn: Db, teil: int | None = None, day: int | None = None) -> dict[str, Any]:
     """Returns text. The browser speaks it — see the note in backend/modules.py."""
     if teil is not None:
         return asdict(modules.hoeren_teil(conn, teil, day=day))
@@ -290,23 +316,29 @@ def hoeren(teil: int | None = None, day: int | None = None,
 
 
 @app.post("/api/hoeren/answer")
-def hoeren_answer(payload: ModuleAnswer, conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def hoeren_answer(conn: Db, payload: ModuleAnswer) -> dict[str, Any]:
     if payload.teil in (1, 2):
         correct = payload.response.strip() == payload.reference.strip()
         result = {"correct": correct, "expected": payload.reference}
     else:
         result = modules.grade_hoeren(payload.response, payload.reference)
-        
-    modules.log_module_attempt(conn, payload.session_id or ensure_session(conn),
-                               payload.item_ids, "hoeren", result["correct"],
-                               payload.response)
+
+    modules.log_module_attempt(
+        conn,
+        modules.ModuleAttempt(
+            payload.session_id or ensure_session(conn),
+            payload.item_ids,
+            "hoeren",
+            result["correct"],
+            payload.response,
+        ),
+    )
     return result
 
 
 # ----------------------------------------------------------------- Schreiben
 @app.get("/api/schreiben")
-def schreiben(teil: int | None = None, day: int | None = None,
-              conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def schreiben(conn: Db, teil: int | None = None, day: int | None = None) -> dict[str, Any]:
     """Anchored to the day's scene when there is one; the fixed Teil bank otherwise."""
     if day is not None:
         return modules.schreiben_task(conn, day=day, teil=teil or 1)
@@ -322,9 +354,8 @@ def schreiben_grade(payload: ModuleAnswer) -> dict[str, Any]:
 
 # ------------------------------------------------------------------ Sprechen
 @app.get("/api/sprechen")
-def sprechen(teil: int | None = None, day: int | None = None,
-             conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
-    if day is not None and (teil or 3) == 3:
+def sprechen(conn: Db, teil: int | None = None, day: int | None = None) -> dict[str, Any]:
+    if day is not None and teil in (None, 3):
         return {"teil": 3, "data": modules.sprechen_task(conn, day=day, teil=3)}
     return modules.sprechen_prompt(teil)
 
@@ -335,72 +366,80 @@ def sprechen_grade(payload: ModuleAnswer) -> dict[str, Any]:
     return modules.grade_sprechen(payload.response, payload.prompt, teil=teil)
 
 
-# -------------------------------------------------------------------- Dictionary & Grammar Explanation
+# ------------------------------------------------- dictionary and explanation
 class ExplainRequest(BaseModel):
     text: str
 
 
 @app.get("/api/lookup")
-def lookup(word: str, conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def lookup(conn: Db, word: str) -> dict[str, Any]:
     """Instant lookup of any German token (lemma, gender, English, grammar note)."""
-    from backend.lexicon import lookup_token
-    return lookup_token(conn, word)
+    return wordlookup.lookup_token(conn, word)
 
 
 @app.get("/api/glossary")
-def glossary(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def glossary(conn: Db) -> dict[str, Any]:
     """The whole local dictionary, compact. Hover uses this; no model."""
     return {"glosses": wordlookup.glossary(conn)}
 
 
 @app.post("/api/lookup/batch")
-def lookup_batch(payload: WordList,
-                 conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def lookup_batch(conn: Db, payload: WordList) -> dict[str, Any]:
     """Resolve inflected forms the glossary does not already hold."""
     return {"glosses": wordlookup.lookup_many(conn, payload.words[:400])}
 
 
 @app.post("/api/explain")
-def explain_sentence(payload: ExplainRequest,
-                     conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def explain_sentence(conn: Db, payload: ExplainRequest) -> dict[str, Any]:
     """On-demand pedagogical grammar breakdown of a German sentence."""
-    from backend.lexicon import WORD, lookup_token
-    tokens = WORD.findall(payload.text)
-    word_cards = [lookup_token(conn, t) for t in tokens[:12]]
+    tokens = lexicon.WORD.findall(payload.text)
+    word_cards = [wordlookup.lookup_token(conn, t) for t in tokens[:12]]
     # Computed locally, always — the alignment is a dictionary walk, and a
     # model asked for it is slower and occasionally wrong about its own input.
-    aligned = " | ".join(w["gloss"] or w["surface"]
-                         for w in explain.literal(conn, payload.text))
+    aligned = " | ".join(w["gloss"] or w["surface"] for w in explain.literal(conn, payload.text))
     answer = agent_service.explain_sentence(payload.text)
     if answer.output is None:
         # The literal alignment and word cards are local and always right; only the
         # model's commentary is missing, and the page says so.
-        return {"text": payload.text, "words": word_cards, "literal": aligned,
-                "grammar_breakdown": "", "key_rule": "", "tier": "none",
-                "error": f"explanation unavailable: {answer.error}"}
-    return {"text": payload.text, "words": word_cards, "literal": aligned,
-            **answer.output.model_dump(), "tier": answer.provenance}
+        return {
+            "text": payload.text,
+            "words": word_cards,
+            "literal": aligned,
+            "grammar_breakdown": "",
+            "key_rule": "",
+            "tier": "none",
+            "error": f"explanation unavailable: {answer.error}",
+        }
+    return {
+        "text": payload.text,
+        "words": word_cards,
+        "literal": aligned,
+        **answer.output.model_dump(),
+        "tier": answer.provenance,
+    }
 
 
 # ------------------------------------------------------------------- story
 @app.get("/api/story")
-def story_today(day: int | None = None,
-                conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def story_today(conn: Db, day: int | None = None) -> dict[str, Any]:
     """Today's episode, opened with its first line if it is new."""
     episode = story.open_day(conn, day)
     return {
-        "day_number": episode.day_number, "title": episode.title,
-        "setting": episode.setting_de, "npc": episode.npc_name,
-        "theme": episode.theme, "status": episode.status,
+        "day_number": episode.day_number,
+        "title": episode.title,
+        "setting": episode.setting_de,
+        "npc": episode.npc_name,
+        "theme": episode.theme,
+        "status": episode.status,
         "turns": [t.__dict__ for t in episode.turns],
-        "turns_used": episode.learner_turns, "turns_target": story.TURNS_PER_DAY,
+        "turns_used": episode.learner_turns,
+        "turns_target": story.TURNS_PER_DAY,
         "complete": episode.complete,
     }
 
 
 @app.post("/api/story/say")
-def story_say(payload: StorySay,
-              conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def story_say(conn: Db, payload: StorySay) -> dict[str, Any]:
     """The learner's line only. Type English to be translated, German to be corrected.
 
     Returns as soon as his sentence exists so the scene can play it. The other
@@ -411,21 +450,19 @@ def story_say(payload: StorySay,
 
 
 @app.post("/api/story/reply")
-def story_reply(payload: StoryReply,
-                conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def story_reply(conn: Db, payload: StoryReply) -> dict[str, Any]:
     """The other character's answer, fetched while the learner's line is playing."""
     return story.reply(conn, payload.day)
 
 
 @app.get("/api/journey")
-def journey_map(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def journey_map(conn: Db) -> dict[str, Any]:
     """Sixty days, derived from the arc and the log. Read-only."""
     return journey.build(conn)
 
 
 @app.get("/api/journey/day/{day}")
-def journey_day(day: int,
-                conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def journey_day(conn: Db, day: int) -> dict[str, Any]:
     """The activity rack for one node. Empty `activities` means the day is locked."""
     try:
         return journey.day_detail(conn, day)
@@ -434,14 +471,13 @@ def journey_day(day: int,
 
 
 @app.get("/api/codex")
-def codex_route(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def codex_route(conn: Db) -> dict[str, Any]:
     """Words, grammar, people and places the learner has met — and those they have not."""
     return journey.codex(conn)
 
 
 @app.get("/api/story/{day}/vocabulary")
-def story_vocabulary(day: int,
-                     conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def story_vocabulary(conn: Db, day: int) -> dict[str, Any]:
     """Every word that appeared in a day's conversation.
 
     This is what anchors the other modules to the story: they practise these
@@ -453,8 +489,9 @@ def story_vocabulary(day: int,
 
 
 @app.get("/api/teil/{modul}/{teil}")
-def exam_teil(modul: str, teil: int, day: int | None = None, fresh: bool = False,
-              conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def exam_teil(
+    conn: Db, modul: str, teil: int, day: int | None = None, fresh: bool = False
+) -> dict[str, Any]:
     """One Goethe B1 task in its published format.
 
     The seven Teile that backend/modules.py did not cover live in backend/teile.py.
@@ -481,9 +518,16 @@ def exam_teil(modul: str, teil: int, day: int | None = None, fresh: bool = False
         body = modules.schreiben_task(conn, day=day, teil=teil)
     else:
         body = modules.sprechen_prompt(teil)
-    task = {"modul": modul, "teil": teil, "body": body, "day": day,
-            "provenance": body.get("provenance", "unknown") if isinstance(body, dict) else "unknown",
-            "validated": True, "instruction_de": "", "instruction_en": ""}
+    task = {
+        "modul": modul,
+        "teil": teil,
+        "body": body,
+        "day": day,
+        "provenance": body.get("provenance", "unknown") if isinstance(body, dict) else "unknown",
+        "validated": True,
+        "instruction_de": "",
+        "instruction_en": "",
+    }
     task["exercise_id"] = bank.save(conn, task)
     bank.mark_seen(conn, task["exercise_id"])
     return task
@@ -496,8 +540,7 @@ if audio.CLIP_DIR.is_dir():
 
 
 @app.get("/api/audio/for")
-def audio_for(text: str,
-              conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def audio_for(conn: Db, text: str) -> dict[str, Any]:
     """A real recording of this sentence, if one exists.
 
     The threshold in audio.find_clip matters more than the search does: a loose
@@ -508,12 +551,11 @@ def audio_for(text: str,
     found = audio.find_clip(conn, text)
     if found is None:
         return {"clip": None, "fallback": "speech-synthesis"}
-    return {"clip": {**found, "url": f"/clips/{Path(found['path']).name}"},
-            "fallback": None}
+    return {"clip": {**found, "url": f"/clips/{Path(found['path']).name}"}, "fallback": None}
 
 
 @app.get("/api/audio/random")
-def audio_random(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def audio_random(conn: Db) -> dict[str, Any]:
     """A real utterance, for dictation practice with a human voice."""
     found = audio.random_clip(conn)
     if found is None:
@@ -522,7 +564,7 @@ def audio_random(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
 
 
 @app.get("/api/hoeren/real")
-def hoeren_real(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def hoeren_real(conn: Db) -> dict[str, Any]:
     """Dictation built from a real recording rather than from generated text.
 
     This is the right way round. Generating a sentence and then hoping a
@@ -536,7 +578,8 @@ def hoeren_real(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
         raise HTTPException(404, "no clips indexed — run backend.ingest.clips")
     exam = clip["source"].startswith("pruefungstraining")
     return {
-        "modul": "hoeren", "teil": 0,
+        "modul": "hoeren",
+        "teil": 0,
         "instruction_de": "Hören Sie und schreiben Sie, was Sie hören.",
         "instruction_en": "Listen and write down what you hear.",
         "body": {
@@ -546,24 +589,24 @@ def hoeren_real(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
             "origin": "Goethe-Prüfungsmaterial" if exam else clip["source"],
             "is_exam_audio": exam,
         },
-        "provenance": "recording", "validated": True,
+        "provenance": "recording",
+        "validated": True,
     }
 
 
 @app.get("/api/audio/stats")
-def audio_stats(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def audio_stats(conn: Db) -> dict[str, Any]:
     return audio.stats(conn)
 
 
 @app.get("/api/bank")
-def bank_stats(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def bank_stats(conn: Db) -> dict[str, Any]:
     """What the exercise bank holds, per slot. Nothing generated is discarded."""
     return bank.stats(conn)
 
 
 @app.get("/api/exercise/{exercise_id}")
-def exercise(exercise_id: int,
-             conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def exercise(conn: Db, exercise_id: int) -> dict[str, Any]:
     found = bank.get(conn, exercise_id)
     if found is None:
         raise HTTPException(404, "no such exercise")
@@ -571,8 +614,7 @@ def exercise(exercise_id: int,
 
 
 @app.get("/api/grammar/next")
-def grammar_next(day: int | None = None,
-                 conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def grammar_next(conn: Db, day: int | None = None) -> dict[str, Any]:
     """The next grammar point due, with four exercises for it."""
     candidates = grammar.due(conn, 1)
     if not candidates:
@@ -584,8 +626,7 @@ def grammar_next(day: int | None = None,
 
 
 @app.get("/api/grammar/point/{point_id}")
-def grammar_point(point_id: int, day: int | None = None,
-                  conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def grammar_point(conn: Db, point_id: int, day: int | None = None) -> dict[str, Any]:
     built = grammar.build(conn, point_id, day)
     if built is None:
         raise HTTPException(503, "grammar generator unavailable")
@@ -593,41 +634,45 @@ def grammar_point(point_id: int, day: int | None = None,
 
 
 @app.post("/api/grammar/answer")
-def grammar_answer(payload: GrammarAnswer,
-                   conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def grammar_answer(conn: Db, payload: GrammarAnswer) -> dict[str, Any]:
     """Mark one grammar answer and schedule the point on the same curve as a word."""
     result = grammar.check(payload.shape, payload.response, payload.answer)
-    grammar.record(conn, payload.point_id, result["correct"], payload.shape,
-                   payload.session_id or ensure_session(conn), payload.exercise_id)
-    from backend.project import rebuild
+    grammar.record(
+        conn,
+        grammar.GrammarAttempt(
+            payload.point_id,
+            payload.shape,
+            result["correct"],
+            payload.session_id or ensure_session(conn),
+            payload.exercise_id,
+        ),
+    )
     rebuild(conn)
     state = conn.execute(
-        "SELECT due_at, stability, reps FROM grammar_state WHERE point_id = ?",
-        (payload.point_id,)).fetchone()
-    return {**result,
-            "due_at": state["due_at"] if state else None,
-            "reps": state["reps"] if state else 0,
-            "stability_days": round(state["stability"], 1)
-                if state and state["stability"] else None}
+        "SELECT due_at, stability, reps FROM grammar_state WHERE point_id = ?", (payload.point_id,)
+    ).fetchone()
+    return {
+        **result,
+        "due_at": state["due_at"] if state else None,
+        "reps": state["reps"] if state else 0,
+        "stability_days": round(state["stability"], 1) if state and state["stability"] else None,
+    }
 
 
 @app.get("/api/grammar/progress")
-def grammar_progress(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def grammar_progress(conn: Db) -> dict[str, Any]:
     """The whole curriculum with the learner's state — the map view."""
     return {"points": grammar.progress(conn)}
 
 
 @app.get("/api/grammar/curriculum")
-def grammar_curriculum(level: str | None = None,
-                       conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def grammar_curriculum(conn: Db, level: str | None = None) -> dict[str, Any]:
     """The grammar spine, with the learner's own course lesson for each point."""
-    from backend.ingest.grammar import curriculum
     return {"points": curriculum(conn, level)}
 
 
 @app.post("/api/grade")
-def self_grade(payload: SelfGrade,
-               conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def self_grade(conn: Db, payload: SelfGrade) -> dict[str, Any]:
     """A learner-graded recall, written straight to the event log.
 
     Self-grading is not a weaker signal than machine marking here — it is a
@@ -638,33 +683,44 @@ def self_grade(payload: SelfGrade,
     """
     grade = max(1, min(4, int(payload.grade)))
     session_id = payload.session_id or ensure_session(conn)
-    event_id = events.append(conn, "attempt", {
-        "session_id": session_id, "item_id": payload.item_id,
-        "modality": payload.modality, "rung": payload.rung,
-        "task_type": "flashcard", "exercise_id": None, "response": "",
-        "correct": grade >= 3, "grade": grade, "latency_ms": payload.latency_ms,
-    })
-    from backend.project import rebuild
+    event_id = events.append(
+        conn,
+        "attempt",
+        {
+            "session_id": session_id,
+            "item_id": payload.item_id,
+            "modality": payload.modality,
+            "rung": payload.rung,
+            "task_type": "flashcard",
+            "exercise_id": None,
+            "response": "",
+            "correct": grade >= events.GOOD,
+            "grade": grade,
+            "latency_ms": payload.latency_ms,
+        },
+    )
     rebuild(conn)
     state = conn.execute(
-        "SELECT due_at, stability, rung FROM item_state WHERE item_id = ?"
-        " AND modality = ?", (payload.item_id, payload.modality)).fetchone()
-    return {"logged": event_id,
-            "due_at": state["due_at"] if state else None,
-            "stability_days": round(state["stability"], 1) if state and state["stability"] else None,
-            "rung": state["rung"] if state else payload.rung}
+        "SELECT due_at, stability, rung FROM item_state WHERE item_id = ? AND modality = ?",
+        (payload.item_id, payload.modality),
+    ).fetchone()
+    return {
+        "logged": event_id,
+        "due_at": state["due_at"] if state else None,
+        "stability_days": round(state["stability"], 1) if state and state["stability"] else None,
+        "rung": state["rung"] if state else payload.rung,
+    }
 
 
 @app.get("/api/flashcards")
-def flashcards(day: int | None = None, limit: int = 20,
-               conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def flashcards(conn: Db, day: int | None = None, limit: int = 20) -> dict[str, Any]:
     """Today's cards, each with the sentence from the story where it was met.
 
     The context sentence is the point. A card showing only `die Postleitzahl —
     postal code` is a cue-free retrieval; the same card showing the line the
     border officer actually said gives the memory something to hang on.
     """
-    rows = modules._due_words(conn, limit, day=day)
+    rows = generation.due_words(conn, limit, day=day)
     cards = []
     for row in rows:
         context = conn.execute(
@@ -672,41 +728,46 @@ def flashcards(day: int | None = None, limit: int = 20,
                JOIN story_vocab v ON v.day_id = t.day_id
                WHERE v.item_id = ? AND t.de LIKE '%' || ? || '%'
                ORDER BY t.id DESC LIMIT 1""",
-            (row["item_id"], row["lemma"][:6])).fetchone()
-        cards.append({
-            "item_id": row["item_id"], "lemma": row["lemma"],
-            "gender": row["gender"], "pos": row["pos"],
-            "en": row["sense_gloss_en"], "rung": row["rung"],
-            "context_de": context["de"] if context else None,
-            "context_en": context["en"] if context else None,
-        })
+            (row["item_id"], row["lemma"][:6]),
+        ).fetchone()
+        cards.append(
+            {
+                "item_id": row["item_id"],
+                "lemma": row["lemma"],
+                "gender": row["gender"],
+                "pos": row["pos"],
+                "en": row["sense_gloss_en"],
+                "rung": row["rung"],
+                "context_de": context["de"] if context else None,
+                "context_en": context["en"] if context else None,
+            }
+        )
     return {"day": day, "cards": cards}
 
 
 @app.get("/api/recall")
-def recall(q: str, limit: int = 8,
-           conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def recall(conn: Db, q: str, limit: int = 8) -> dict[str, Any]:
     """Search everything by meaning — vocabulary and past conversations alike."""
     hits = memory.search(conn, q, limit=limit)
     return {"query": q, "hits": [h.__dict__ for h in hits]}
 
 
 @app.get("/api/memory")
-def memory_stats(conn: sqlite3.Connection = Depends(get_db)) -> dict[str, Any]:
+def memory_stats(conn: Db) -> dict[str, Any]:
     return memory.stats(conn)
 
 
 # --------------------------------------------------------- instructor tools
 @app.get("/api/word/{word}")
-def word(word: str) -> dict[str, Any]:
+def word(conn: Db, word: str) -> dict[str, Any]:
     """Click-to-translate. Resolves an inflected form back to its entry."""
-    return asdict(wordlookup.lookup(db(), word))
+    return asdict(wordlookup.lookup(conn, word))
 
 
 @app.post("/api/literal")
-def literal(payload: Text) -> dict[str, Any]:
+def literal(conn: Db, payload: Text) -> dict[str, Any]:
     """Word-for-word alignment. Local lookup only — no model, no latency."""
-    return {"words": explain.literal(db(), payload.text)}
+    return {"words": explain.literal(conn, payload.text)}
 
 
 @app.post("/api/grammar")
@@ -729,7 +790,6 @@ def health() -> dict[str, Any]:
 
 
 def main() -> None:
-    import uvicorn
     uvicorn.run("backend.web:app", host="127.0.0.1", port=8420, reload=False)
 
 

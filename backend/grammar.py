@@ -24,15 +24,18 @@ rest, and anchored to the day's story where the vocabulary allows.
 
 from __future__ import annotations
 
-import json
 import re
 import sqlite3
+from dataclasses import dataclass
 from typing import Any
 
-from backend import events, modules
+from backend import bank, events, generation
 from backend.ingest.grammar import curriculum
 
 SHAPES = ("cloze", "transform", "choose", "order")
+# A point unlocks what depends on it after three good reviews: once is luck, and
+# adjective endings built on cases half-known are built on sand.
+KNOWN_AFTER_REPS = 3
 
 INSTRUCTION = """You write grammar exercises for a Goethe B1 candidate.
 
@@ -69,6 +72,15 @@ def point(conn: sqlite3.Connection, point_id: int) -> dict | None:
     return None
 
 
+def _known(points: list[dict], state: dict[int, sqlite3.Row]) -> set[str]:
+    """Points reviewed often enough to unlock the points that require them."""
+    return {
+        p["name"]
+        for p in points
+        if p["id"] in state and (state[p["id"]]["reps"] or 0) >= KNOWN_AFTER_REPS
+    }
+
+
 def due(conn: sqlite3.Connection, limit: int = 5) -> list[dict]:
     """Grammar points to practise: overdue first, then the next unlearned one.
 
@@ -78,57 +90,57 @@ def due(conn: sqlite3.Connection, limit: int = 5) -> list[dict]:
     """
     points = curriculum(conn)
     state = {r["point_id"]: r for r in conn.execute("SELECT * FROM grammar_state")}
-    known = {p["name"] for p in points
-             if state.get(p["id"]) and (state[p["id"]]["reps"] or 0) >= 3}
+    known = _known(points, state)
 
-    ready = [p for p in points
-             if not p["requires"] or p["requires"] in known]
+    ready = [p for p in points if not p["requires"] or p["requires"] in known]
 
-    overdue = [p for p in ready
-               if p["id"] in state and (state[p["id"]]["due_at"] or "") <= events.now()]
+    overdue = [
+        p for p in ready if p["id"] in state and (state[p["id"]]["due_at"] or "") <= events.now()
+    ]
     fresh = [p for p in ready if p["id"] not in state]
 
     out = []
     for entry in overdue + fresh:
         row = state.get(entry["id"])
-        out.append({**entry,
-                    "reps": row["reps"] if row else 0,
-                    "due_at": row["due_at"] if row else None})
+        out.append(
+            {**entry, "reps": row["reps"] if row else 0, "due_at": row["due_at"] if row else None}
+        )
         if len(out) >= limit:
             break
     return out
 
 
-def build(conn: sqlite3.Connection, point_id: int,
-          day: int | None = None) -> dict[str, Any] | None:
+def build(conn: sqlite3.Connection, point_id: int, day: int | None = None) -> dict[str, Any] | None:
     """Four exercises for one grammar point, from the bank or newly generated."""
-    from backend import bank
-
     entry = point(conn, point_id)
     if entry is None:
         return None
 
-    stored = conn.execute(
-        """SELECT * FROM exercise
-           WHERE grammar_point_id = ? AND coalesce(seen_count,0) = 0
-           ORDER BY id LIMIT 1""", (point_id,)).fetchone()
+    stored = bank.unseen_for_point(conn, point_id)
     if stored is not None:
-        task = bank._revive(stored)
-        bank.mark_seen(conn, task["exercise_id"])
-        return {**task, "point": entry}
+        bank.mark_seen(conn, stored["exercise_id"])
+        return {**stored, "point": entry}
 
-    words = modules._vocab_line(modules._due_words(conn, 5, day=day))
-    instruction = (f"{INSTRUCTION}\n\nThe grammar point is: {entry['name']} "
-                   f"({entry['level']}) — {entry['description']}\n"
-                   f"Use these words where they fit: {words}\n")
-    parsed, tier, _cov, _rej, _new = modules._generate_validated(
-        conn, instruction, CONTRACT)
-    if parsed is None:
+    words = generation.vocab_line(generation.due_words(conn, 5, day=day))
+    instruction = (
+        f"{INSTRUCTION}\n\nThe grammar point is: {entry['name']} "
+        f"({entry['level']}) — {entry['description']}\n"
+        f"Use these words where they fit: {words}\n"
+    )
+    made = generation.generate(conn, instruction, CONTRACT)
+    if made.body is None:
         return None
 
-    task = {"modul": "grammatik", "teil": None, "day": day,
-            "instruction_de": entry["name"], "instruction_en": entry["description"],
-            "provenance": tier, "validated": True, "body": parsed}
+    task = {
+        "modul": "grammatik",
+        "teil": None,
+        "day": day,
+        "instruction_de": entry["name"],
+        "instruction_en": entry["description"],
+        "provenance": made.provenance,
+        "validated": True,
+        "body": made.body,
+    }
     task["exercise_id"] = bank.save(conn, task, grammar_point_id=point_id)
     bank.mark_seen(conn, task["exercise_id"])
     return {**task, "point": entry}
@@ -144,43 +156,66 @@ def check(shape: str, response: str, answer: str) -> dict[str, Any]:
     got, want = _normalise(response), _normalise(answer)
     correct = got == want
     note = ""
-    if not correct and shape in ("transform", "order"):
-        # Word order is what these test, so say whether the words were right
-        # and only the order wrong — that is a different mistake and a smaller one.
-        if sorted(got.split()) == sorted(want.split()):
-            note = "Right words, wrong order."
+    # Word order is what these test, so say whether the words were right
+    # and only the order wrong — that is a different mistake and a smaller one.
+    if (
+        not correct
+        and shape in ("transform", "order")
+        and sorted(got.split()) == sorted(want.split())
+    ):
+        note = "Right words, wrong order."
     return {"correct": correct, "expected": answer, "note": note}
 
 
-def record(conn: sqlite3.Connection, point_id: int, correct: bool,
-           shape: str, session_id: int | None = None,
-           exercise_id: int | None = None) -> int:
+@dataclass
+class GrammarAttempt:
+    point_id: int
+    shape: str
+    correct: bool
+    session_id: int | None = None
+    exercise_id: int | None = None
+
+
+def record(conn: sqlite3.Connection, attempt: GrammarAttempt) -> int:
     """Log a grammar attempt. Same event kind as vocabulary; same scheduler."""
-    return events.append(conn, "attempt", {
-        "session_id": session_id, "item_id": None, "grammar_point_id": point_id,
-        "modality": "grammar", "rung": SHAPES.index(shape) + 1 if shape in SHAPES else 1,
-        "task_type": f"grammar_{shape}", "exercise_id": exercise_id,
-        "response": "", "correct": correct,
-        "grade": events.GOOD if correct else events.AGAIN, "latency_ms": None,
-    })
+    shape = attempt.shape
+    return events.append(
+        conn,
+        "attempt",
+        {
+            "session_id": attempt.session_id,
+            "item_id": None,
+            "grammar_point_id": attempt.point_id,
+            "modality": "grammar",
+            "rung": SHAPES.index(shape) + 1 if shape in SHAPES else 1,
+            "task_type": f"grammar_{shape}",
+            "exercise_id": attempt.exercise_id,
+            "response": "",
+            "correct": attempt.correct,
+            "grade": events.GOOD if attempt.correct else events.AGAIN,
+            "latency_ms": None,
+        },
+    )
 
 
 def progress(conn: sqlite3.Connection) -> list[dict]:
     """The curriculum with the learner's state on each point, for the map view."""
     points = curriculum(conn)
     state = {r["point_id"]: r for r in conn.execute("SELECT * FROM grammar_state")}
-    known = {p["name"] for p in points
-             if state.get(p["id"]) and (state[p["id"]]["reps"] or 0) >= 3}
+    known = _known(points, state)
     out = []
     for entry in points:
         row = state.get(entry["id"])
         locked = bool(entry["requires"]) and entry["requires"] not in known
-        out.append({**entry,
-                    "reps": row["reps"] if row else 0,
-                    "lapses": row["lapses"] if row else 0,
-                    "stability_days": round(row["stability"], 1)
-                        if row and row["stability"] else None,
-                    "due_at": row["due_at"] if row else None,
-                    "locked": locked,
-                    "started": row is not None})
+        out.append(
+            {
+                **entry,
+                "reps": row["reps"] if row else 0,
+                "lapses": row["lapses"] if row else 0,
+                "stability_days": round(row["stability"], 1) if row and row["stability"] else None,
+                "due_at": row["due_at"] if row else None,
+                "locked": locked,
+                "started": row is not None,
+            }
+        )
     return out

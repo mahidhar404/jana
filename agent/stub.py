@@ -21,8 +21,14 @@ class StubModel:
     name: str = "stub:model"
     calls: list[Messages] = field(default_factory=list)
 
-    def complete(self, messages: Messages, *, json_schema: dict[str, Any] | None = None,
-                 temperature: float = 0.4, max_tokens: int = 600) -> Generation:
+    def complete(
+        self,
+        messages: Messages,
+        *,
+        json_schema: dict[str, Any] | None = None,
+        temperature: float = 0.4,
+        max_tokens: int = 600,
+    ) -> Generation:
         self.calls.append(messages)
         if not self.replies:
             return Generation("", "model", "stub", 0, error="no reply queued")

@@ -15,8 +15,9 @@ def embed(texts: list[str], model: str = EMBED_MODEL) -> list[np.ndarray] | None
     """Unit-length vectors, or None when the embedding model is unavailable."""
     if not texts:
         return []
-    client = openai.OpenAI(base_url=f"{OLLAMA_URL}/v1", api_key="ollama", timeout=120,
-                           max_retries=0)
+    client = openai.OpenAI(
+        base_url=f"{OLLAMA_URL}/v1", api_key="ollama", timeout=120, max_retries=0
+    )
     try:
         response = client.embeddings.create(model=model, input=texts)
     except openai.OpenAIError:

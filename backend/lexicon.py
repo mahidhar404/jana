@@ -44,40 +44,293 @@ WORD = re.compile(r"[A-Za-zÄÖÜäöüß]+(?:-[A-Za-zÄÖÜäöüß]+)*")
 # Closed-class German: articles, pronouns, prepositions, conjunctions, auxiliaries,
 # and the highest-frequency adverbs. These are structural rather than lexical, so
 # they are always permitted regardless of the learner's level.
-FUNCTION_WORDS = set("""
-der die das den dem des ein eine einen einem einer eines kein keine keinen keinem
-keiner keines ich du er sie es wir ihr mich dich sich uns euch mir dir ihm ihn ihnen
-mein meine meinen meinem meiner dein deine seinen seine sein ihre ihren unser euer
-und oder aber denn sondern doch also dass weil wenn als ob damit obwohl während
-bevor nachdem bis seit sobald falls indem sodass zwar
-in an auf über unter vor hinter neben zwischen bei mit nach zu von aus seit
-im am ins ans zum zur beim vom aufs fürs durchs ums übers unters hinters
-gegenüber durch für gegen ohne um entlang trotz statt wegen innerhalb
-bin bist ist sind seid war warst waren wart gewesen
-habe hast hat haben habt hatte hattest hatten hattet gehabt
-werde wirst wird werden werdet wurde wurden geworden worden
-kann kannst können könnt konnte konnten gekonnt könnte könnten
-muss musst müssen müsst musste mussten gemusst müsste
-will willst wollen wollt wollte wollten gewollt
-soll sollst sollen sollt sollte sollten darf darfst dürfen dürft durfte durften
-mag magst mögen mögt mochte möchte möchten möchtest
-nicht nichts kein nie niemals immer oft manchmal selten schon noch nur auch
-sehr ganz mehr weniger viel viele wenig etwas alles jeder jede jedes alle
-hier dort da wo wann warum wie was wer wen wem wessen welche welcher welches
-heute morgen gestern jetzt dann danach vorher später bald gleich
-ja nein bitte danke okay
-ist's gibt es gibt
-""".split())
+FUNCTION_WORDS = set(
+    [
+        "der",
+        "die",
+        "das",
+        "den",
+        "dem",
+        "des",
+        "ein",
+        "eine",
+        "einen",
+        "einem",
+        "einer",
+        "eines",
+        "kein",
+        "keine",
+        "keinen",
+        "keinem",
+        "keiner",
+        "keines",
+        "ich",
+        "du",
+        "er",
+        "sie",
+        "es",
+        "wir",
+        "ihr",
+        "mich",
+        "dich",
+        "sich",
+        "uns",
+        "euch",
+        "mir",
+        "dir",
+        "ihm",
+        "ihn",
+        "ihnen",
+        "mein",
+        "meine",
+        "meinen",
+        "meinem",
+        "meiner",
+        "dein",
+        "deine",
+        "seinen",
+        "seine",
+        "sein",
+        "ihre",
+        "ihren",
+        "unser",
+        "euer",
+        "und",
+        "oder",
+        "aber",
+        "denn",
+        "sondern",
+        "doch",
+        "also",
+        "dass",
+        "weil",
+        "wenn",
+        "als",
+        "ob",
+        "damit",
+        "obwohl",
+        "während",
+        "bevor",
+        "nachdem",
+        "bis",
+        "seit",
+        "sobald",
+        "falls",
+        "indem",
+        "sodass",
+        "zwar",
+        "in",
+        "an",
+        "auf",
+        "über",
+        "unter",
+        "vor",
+        "hinter",
+        "neben",
+        "zwischen",
+        "bei",
+        "mit",
+        "nach",
+        "zu",
+        "von",
+        "aus",
+        "seit",
+        "im",
+        "am",
+        "ins",
+        "ans",
+        "zum",
+        "zur",
+        "beim",
+        "vom",
+        "aufs",
+        "fürs",
+        "durchs",
+        "ums",
+        "übers",
+        "unters",
+        "hinters",
+        "gegenüber",
+        "durch",
+        "für",
+        "gegen",
+        "ohne",
+        "um",
+        "entlang",
+        "trotz",
+        "statt",
+        "wegen",
+        "innerhalb",
+        "bin",
+        "bist",
+        "ist",
+        "sind",
+        "seid",
+        "war",
+        "warst",
+        "waren",
+        "wart",
+        "gewesen",
+        "habe",
+        "hast",
+        "hat",
+        "haben",
+        "habt",
+        "hatte",
+        "hattest",
+        "hatten",
+        "hattet",
+        "gehabt",
+        "werde",
+        "wirst",
+        "wird",
+        "werden",
+        "werdet",
+        "wurde",
+        "wurden",
+        "geworden",
+        "worden",
+        "kann",
+        "kannst",
+        "können",
+        "könnt",
+        "konnte",
+        "konnten",
+        "gekonnt",
+        "könnte",
+        "könnten",
+        "muss",
+        "musst",
+        "müssen",
+        "müsst",
+        "musste",
+        "mussten",
+        "gemusst",
+        "müsste",
+        "will",
+        "willst",
+        "wollen",
+        "wollt",
+        "wollte",
+        "wollten",
+        "gewollt",
+        "soll",
+        "sollst",
+        "sollen",
+        "sollt",
+        "sollte",
+        "sollten",
+        "darf",
+        "darfst",
+        "dürfen",
+        "dürft",
+        "durfte",
+        "durften",
+        "mag",
+        "magst",
+        "mögen",
+        "mögt",
+        "mochte",
+        "möchte",
+        "möchten",
+        "möchtest",
+        "nicht",
+        "nichts",
+        "kein",
+        "nie",
+        "niemals",
+        "immer",
+        "oft",
+        "manchmal",
+        "selten",
+        "schon",
+        "noch",
+        "nur",
+        "auch",
+        "sehr",
+        "ganz",
+        "mehr",
+        "weniger",
+        "viel",
+        "viele",
+        "wenig",
+        "etwas",
+        "alles",
+        "jeder",
+        "jede",
+        "jedes",
+        "alle",
+        "hier",
+        "dort",
+        "da",
+        "wo",
+        "wann",
+        "warum",
+        "wie",
+        "was",
+        "wer",
+        "wen",
+        "wem",
+        "wessen",
+        "welche",
+        "welcher",
+        "welches",
+        "heute",
+        "morgen",
+        "gestern",
+        "jetzt",
+        "dann",
+        "danach",
+        "vorher",
+        "später",
+        "bald",
+        "gleich",
+        "ja",
+        "nein",
+        "bitte",
+        "danke",
+        "okay",
+        "ist's",
+        "gibt",
+        "es",
+        "gibt",
+    ]
+)
 
 # Endings German inflection adds to a lemma. Stripping these is crude, but it is
 # a *permissive* crudeness — it can only let a real word through, never invent one.
-SUFFIXES = ("ern", "est", "end", "en", "em", "er", "es", "st", "te", "et",
-            "n", "e", "s", "t", "r", "m")
+SUFFIXES = (
+    "ern",
+    "est",
+    "end",
+    "en",
+    "em",
+    "er",
+    "es",
+    "st",
+    "te",
+    "et",
+    "n",
+    "e",
+    "s",
+    "t",
+    "r",
+    "m",
+)
 
 # German inflection changes the stem vowel as well as the ending
 # (laufen -> läuft, Buch -> Bücher). Folding the umlaut before lookup turns a
 # stem change back into a plain suffix strip.
 UMLAUT_FOLD = str.maketrans({"ä": "a", "ö": "o", "ü": "u"})
+
+# The shortest pieces morphology is allowed to reason about. Below these, a
+# stripped suffix or a split compound matches by accident far more often than by
+# meaning: "ge" + "h" + "en" is not a participle of anything.
+MIN_STEM = 3
+MIN_PARTICIPLE = 6
+MIN_COMPOUND = 8
+COMPOUND_HEAD = 4
+COMPOUND_TAIL = 4
 
 
 # How many out-of-syllabus words a passage may contain and still be shown.
@@ -133,13 +386,9 @@ def _cached_lexicon_key() -> None:
 
 def build(conn: sqlite3.Connection, max_level: str = "B1") -> frozenset[str]:
     """Every word form the learner is allowed to meet, at or below `max_level`."""
-    levels = {"A1": ("A1",), "A2": ("A1", "A2"), "B1": ("A1", "A2", "B1")}
-    allowed = levels.get(max_level, levels["B1"])
-    placeholders = ",".join("?" * len(allowed))
     rows = conn.execute(
-        f"""SELECT lemma FROM item
-            WHERE cefr_level IN ({placeholders}) OR cefr_level IS NULL""",
-        allowed).fetchall()
+        "SELECT lemma FROM item WHERE cefr_level <= ? OR cefr_level IS NULL", (max_level,)
+    ).fetchall()
 
     lexicon: set[str] = {_fold(w) for w in FUNCTION_WORDS}
     lexicon |= _syllabus_tokens(conn, max_level)
@@ -154,7 +403,7 @@ def build(conn: sqlite3.Connection, max_level: str = "B1") -> frozenset[str]:
 
 def _stem_is_known(stem: str, lexicon: frozenset[str]) -> bool:
     """A stem counts as known if any plausible lemma built from it is."""
-    if len(stem) < 3:
+    if len(stem) < MIN_STEM:
         return False
     candidates = (stem, stem + "e", stem + "en", stem + "n")
     if any(c in lexicon for c in candidates):
@@ -174,12 +423,12 @@ def _syllabus_tokens(conn: sqlite3.Connection, max_level: str = "B1") -> set[str
     correct German fail validation. Anything attested in a human-authored source
     is by definition inside the syllabus, so it is admitted verbatim.
     """
-    levels = {"A1": ("A1",), "A2": ("A1", "A2"), "B1": ("A1", "A2", "B1")}
-    allowed = levels.get(max_level, levels["B1"])
-    placeholders = ",".join("?" * len(allowed))
-    tokens = {_fold(row[0]) for row in conn.execute(
-        f"SELECT token FROM syllabus_token WHERE cefr_level IN ({placeholders})",
-        allowed)}
+    tokens = {
+        _fold(row[0])
+        for row in conn.execute(
+            "SELECT token FROM syllabus_token WHERE cefr_level <= ?", (max_level,)
+        )
+    }
     for (text,) in conn.execute("SELECT de FROM sentence"):
         tokens.update(_fold(w) for w in WORD.findall(text))
     return tokens
@@ -189,26 +438,36 @@ def _known(word: str, lexicon: frozenset[str]) -> bool:
     folded = _fold(word)
     if folded in lexicon or folded.translate(UMLAUT_FOLD) in lexicon:
         return True
-    # Inflected form of a known lemma.
-    for suffix in SUFFIXES:
-        if folded.endswith(suffix) and _stem_is_known(folded[: -len(suffix)], lexicon):
-            return True
-    # Past participle: ge-...-t / ge-...-en
-    if folded.startswith("ge") and len(folded) > 5:
-        inner = folded[2:]
-        for suffix in ("t", "en", "et"):
-            if inner.endswith(suffix) and _stem_is_known(inner[: -len(suffix)], lexicon):
-                return True
-    # Verbs in -ieren form their participle without ge-: telefoniert.
+    return _inflected(folded, lexicon) or _participle(folded, lexicon) or _compound(folded, lexicon)
+
+
+def _inflected(folded: str, lexicon: frozenset[str]) -> bool:
+    return any(
+        folded.endswith(suffix) and _stem_is_known(folded[: -len(suffix)], lexicon)
+        for suffix in SUFFIXES
+    )
+
+
+def _participle(folded: str, lexicon: frozenset[str]) -> bool:
+    """ge-...-t and ge-...-en; and -ieren verbs, which take no ge-: telefoniert."""
     if folded.endswith("iert") and _stem_is_known(folded[:-1] + "en", lexicon):
         return True
-    # Compounds: German builds them freely, and both halves being known is the
-    # best signal available without a morphological analyser.
-    if len(folded) > 7:
-        for split in range(4, len(folded) - 3):
-            if folded[:split] in lexicon and folded[split:] in lexicon:
-                return True
-    return False
+    if not folded.startswith("ge") or len(folded) < MIN_PARTICIPLE:
+        return False
+    inner = folded[2:]
+    return any(
+        inner.endswith(suffix) and _stem_is_known(inner[: -len(suffix)], lexicon)
+        for suffix in ("t", "en", "et")
+    )
+
+
+def _compound(folded: str, lexicon: frozenset[str]) -> bool:
+    """German builds compounds freely, and both halves being known is the best
+    signal available without a morphological analyser."""
+    return len(folded) >= MIN_COMPOUND and any(
+        folded[:split] in lexicon and folded[split:] in lexicon
+        for split in range(COMPOUND_HEAD, len(folded) - COMPOUND_TAIL + 1)
+    )
 
 
 def check(text: str, lexicon: frozenset[str]) -> Report:
@@ -230,8 +489,9 @@ def check(text: str, lexicon: frozenset[str]) -> Report:
 
     distinct = sorted(set(unknown))
     coverage = 1 - len(unknown) / len(words)
-    return Report(len(distinct) <= TOLERATED_NEW_WORDS, distinct,
-                  round(coverage, 3), sorted(set(proper)))
+    return Report(
+        len(distinct) <= TOLERATED_NEW_WORDS, distinct, round(coverage, 3), sorted(set(proper))
+    )
 
 
 COMMON_GLOSSES: dict[str, tuple[str, str, str]] = {
@@ -346,36 +606,3 @@ COMMON_GLOSSES: dict[str, tuple[str, str, str]] = {
     "darf": ("dürfen", "modal verb", "may / allowed to (dürfen)"),
     "möchte": ("mögen", "modal verb", "would like to (möchten)"),
 }
-
-
-def lookup_token(conn: sqlite3.Connection, token: str) -> dict[str, Any]:
-    """Word lookup, in the dict shape this module's callers expect.
-
-    The implementation lives in backend/wordlookup.py. There were briefly two
-    lookups in this codebase — this one, and a second with morphological
-    ranking — and on a shared test set they scored 5/8 and 8/8. The failures
-    were the dangerous kind: `gefahren` (a form of *fahren*, to drive) resolved
-    to `Gefahr`, danger, and `Häuser` never reduced to `Haus` at all. A learner
-    who cannot yet read German cannot catch a confident wrong answer.
-
-    Rather than keep two, this is now an adapter. One behaviour, one place to
-    fix it, and every existing caller keeps its response shape.
-    """
-    from backend import wordlookup
-
-    entry = wordlookup.lookup(conn, token)
-    cefr = conn.execute("SELECT cefr_level FROM item WHERE lemma = ? LIMIT 1",
-                        (entry.lemma,)).fetchone()
-    return {
-        "cefr": cefr[0] if cefr else None,
-        "word": entry.surface,
-        "lemma": entry.lemma,
-        "gender": entry.gender,
-        "pos": entry.pos,
-        "en": entry.gloss or None,
-        "plural": entry.plural,
-        "principal_parts": entry.principal_parts,
-        "note": entry.note,
-        "found": entry.found and bool(entry.gloss),
-    }
-

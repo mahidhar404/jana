@@ -1,0 +1,17 @@
+{
+  "name": "jana",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "prepare": "lefthook install",
+    "dev": "uv run uvicorn backend.web:app --port 8420 --reload --reload-dir backend",
+    "format": "uv run ruff format",
+    "check": "npm run check:python && npm run check:web",
+    "check:python": "uv run ruff format --check && uv run ruff check && uv run pyright && uv run pytest --cov",
+    "check:web": "npm --prefix web run check",
+    "evals": "uv run -m evals run --model ollama --k 5"
+  },
+  "devDependencies": {
+    "lefthook": "^2.2.4"
+  }
+}

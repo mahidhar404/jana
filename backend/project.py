@@ -22,7 +22,7 @@ import sqlite3
 from datetime import datetime, timedelta
 
 from backend import fsrs
-from backend.db import DERIVED_TABLES, connect, init_db
+from backend.db import DERIVED_TABLES, EXAM_DATE, connect, init_db
 from backend.events import replay
 
 # Highest rung the text track currently tests: 1 recognise, 2 cued recall,
@@ -47,20 +47,26 @@ def _elapsed_days(previous: str | None, current: str) -> float:
 def _horizon_days(ts: str) -> float | None:
     if not DEADLINE_AWARE:
         return None
-    from backend.db import EXAM_DATE
     exam = datetime.fromisoformat(f"{EXAM_DATE}T00:00:00+00:00")
     return max(0.0, (exam - datetime.fromisoformat(ts)).total_seconds() / 86400.0)
 
 
 def _blank(rung: int, ts: str) -> dict:
-    return {"rung": rung, "streak": 0, "reps": 0, "lapses": 0,
-            "memory": None, "due_at": ts, "last_seen_at": None}
+    return {
+        "rung": rung,
+        "streak": 0,
+        "reps": 0,
+        "lapses": 0,
+        "memory": None,
+        "due_at": ts,
+        "last_seen_at": None,
+    }
 
 
 def rebuild(conn: sqlite3.Connection) -> int:
     """Drop and recompute every derived table. Returns rows written."""
     for table in DERIVED_TABLES:
-        conn.execute(f"DELETE FROM {table}")
+        conn.execute(f"DELETE FROM {table}")  # noqa: S608 - names from DERIVED_TABLES
 
     state: dict[tuple[int, str], dict] = {}
 
@@ -77,8 +83,7 @@ def rebuild(conn: sqlite3.Connection) -> int:
 
         s = state.setdefault(key, _blank(p.get("rung", 1), ts))
         grade = p.get("grade") or (fsrs.GOOD if p["correct"] else fsrs.AGAIN)
-        s["memory"] = fsrs.review(
-            s["memory"], grade, _elapsed_days(s["last_seen_at"], ts))
+        s["memory"] = fsrs.review(s["memory"], grade, _elapsed_days(s["last_seen_at"], ts))
         s["reps"] += 1
         s["last_seen_at"] = ts
 
@@ -92,8 +97,9 @@ def rebuild(conn: sqlite3.Connection) -> int:
             s["lapses"] += 1
 
         days = fsrs.next_interval(s["memory"], horizon_days=_horizon_days(ts))
-        s["due_at"] = (datetime.fromisoformat(ts)
-                       + timedelta(days=days)).isoformat(timespec="milliseconds")
+        s["due_at"] = (datetime.fromisoformat(ts) + timedelta(days=days)).isoformat(
+            timespec="milliseconds"
+        )
 
     _project_grammar(conn)
 
@@ -102,11 +108,20 @@ def rebuild(conn: sqlite3.Connection) -> int:
            (item_id, modality, stability, difficulty, due_at, rung,
             reps, lapses, last_seen_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        [(item_id, modality,
-          s["memory"].stability if s["memory"] else None,
-          s["memory"].difficulty if s["memory"] else None,
-          s["due_at"], s["rung"], s["reps"], s["lapses"], s["last_seen_at"])
-         for (item_id, modality), s in state.items()],
+        [
+            (
+                item_id,
+                modality,
+                s["memory"].stability if s["memory"] else None,
+                s["memory"].difficulty if s["memory"] else None,
+                s["due_at"],
+                s["rung"],
+                s["reps"],
+                s["lapses"],
+                s["last_seen_at"],
+            )
+            for (item_id, modality), s in state.items()
+        ],
     )
     conn.commit()
     return len(state)
@@ -119,26 +134,36 @@ def _project_grammar(conn: sqlite3.Connection) -> None:
         point_id = p.get("grammar_point_id")
         if not point_id:
             continue
-        s = state.setdefault(point_id, {"memory": None, "reps": 0, "lapses": 0,
-                                        "last_seen_at": None, "due_at": ts})
+        s = state.setdefault(
+            point_id, {"memory": None, "reps": 0, "lapses": 0, "last_seen_at": None, "due_at": ts}
+        )
         grade = p.get("grade") or (fsrs.GOOD if p["correct"] else fsrs.AGAIN)
-        s["memory"] = fsrs.review(s["memory"], grade,
-                                  _elapsed_days(s["last_seen_at"], ts))
+        s["memory"] = fsrs.review(s["memory"], grade, _elapsed_days(s["last_seen_at"], ts))
         s["reps"] += 1
         s["lapses"] += 0 if p["correct"] else 1
         s["last_seen_at"] = ts
         days = fsrs.next_interval(s["memory"], horizon_days=_horizon_days(ts))
-        s["due_at"] = (datetime.fromisoformat(ts)
-                       + timedelta(days=days)).isoformat(timespec="milliseconds")
+        s["due_at"] = (datetime.fromisoformat(ts) + timedelta(days=days)).isoformat(
+            timespec="milliseconds"
+        )
 
     conn.executemany(
         """INSERT INTO grammar_state
                (point_id, stability, difficulty, due_at, reps, lapses, last_seen_at)
            VALUES (?, ?, ?, ?, ?, ?, ?)""",
-        [(point_id, s["memory"].stability if s["memory"] else None,
-          s["memory"].difficulty if s["memory"] else None,
-          s["due_at"], s["reps"], s["lapses"], s["last_seen_at"])
-         for point_id, s in state.items()])
+        [
+            (
+                point_id,
+                s["memory"].stability if s["memory"] else None,
+                s["memory"].difficulty if s["memory"] else None,
+                s["due_at"],
+                s["reps"],
+                s["lapses"],
+                s["last_seen_at"],
+            )
+            for point_id, s in state.items()
+        ],
+    )
 
 
 def retrievability_on(conn: sqlite3.Connection, when: str) -> list[tuple[int, float]]:
@@ -151,10 +176,10 @@ def retrievability_on(conn: sqlite3.Connection, when: str) -> list[tuple[int, fl
     target = datetime.fromisoformat(when)
     out = []
     for row in conn.execute(
-            "SELECT item_id, stability, last_seen_at FROM item_state"
-            " WHERE stability IS NOT NULL AND last_seen_at IS NOT NULL"):
-        elapsed = (target - datetime.fromisoformat(row["last_seen_at"])
-                   ).total_seconds() / 86400.0
+        "SELECT item_id, stability, last_seen_at FROM item_state"
+        " WHERE stability IS NOT NULL AND last_seen_at IS NOT NULL"
+    ):
+        elapsed = (target - datetime.fromisoformat(row["last_seen_at"])).total_seconds() / 86400.0
         out.append((row["item_id"], fsrs.retrievability(elapsed, row["stability"])))
     return out
 
@@ -169,12 +194,13 @@ def main() -> None:
     if args.command == "rebuild":
         print(f"rebuilt item_state: {rebuild(conn)} rows")
         return
-    from backend.db import EXAM_DATE
     when = args.on or f"{EXAM_DATE}T09:00:00+00:00"
     scores = retrievability_on(conn, when)
-    known = sum(1 for _, r in scores if r >= 0.9)
-    print(f"forecast for {when}: {len(scores)} tracked, "
-          f"{known} at >=90% recall, expected {sum(r for _, r in scores):.0f} items")
+    known = sum(1 for _, r in scores if r >= fsrs.DESIRED_RETENTION)
+    print(
+        f"forecast for {when}: {len(scores)} tracked, "
+        f"{known} at >=90% recall, expected {sum(r for _, r in scores):.0f} items"
+    )
 
 
 if __name__ == "__main__":

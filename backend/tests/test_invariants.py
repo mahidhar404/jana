@@ -15,8 +15,10 @@ import sqlite3
 import tempfile
 import time
 import unittest
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
+
+import pytest
 
 from backend import core, events, scheduler, session
 from backend.db import connect, init_db
@@ -40,30 +42,41 @@ def seed_items(conn: sqlite3.Connection, n: int = 40) -> None:
     conn.commit()
 
 
-def synthetic_history(conn: sqlite3.Connection, n_items: int, days: int,
-                      rng: random.Random) -> None:
+def synthetic_history(
+    conn: sqlite3.Connection, n_items: int, days: int, rng: random.Random
+) -> None:
     """Write a plausible log: introductions then attempts across several days."""
-    t0 = datetime(2026, 8, 28, tzinfo=timezone.utc)
+    t0 = datetime(2026, 8, 28, tzinfo=UTC)
     for item_id in range(1, n_items + 1):
-        events.append(conn, "item_introduced",
-                      {"item_id": item_id, "modality": "text", "rung": 1},
-                      ts=t0.isoformat(timespec="milliseconds"))
+        events.append(
+            conn,
+            "item_introduced",
+            {"item_id": item_id, "modality": "text", "rung": 1},
+            ts=t0.isoformat(timespec="milliseconds"),
+        )
     for d in range(days):
         for item_id in range(1, n_items + 1):
             ok = rng.random() < 0.7
-            ts = (t0 + timedelta(days=d, seconds=item_id)).isoformat(
-                timespec="milliseconds")
-            events.append(conn, "attempt", {
-                "item_id": item_id, "modality": "text", "rung": 1,
-                "exercise_id": None, "response": "x", "correct": ok,
-                "grade": events.GOOD if ok else events.AGAIN,
-                "latency_ms": rng.randint(400, 9000),
-            }, ts=ts)
+            ts = (t0 + timedelta(days=d, seconds=item_id)).isoformat(timespec="milliseconds")
+            events.append(
+                conn,
+                "attempt",
+                {
+                    "item_id": item_id,
+                    "modality": "text",
+                    "rung": 1,
+                    "exercise_id": None,
+                    "response": "x",
+                    "correct": ok,
+                    "grade": events.GOOD if ok else events.AGAIN,
+                    "latency_ms": rng.randint(400, 9000),
+                },
+                ts=ts,
+            )
 
 
 def dump_state(conn: sqlite3.Connection) -> list[tuple]:
-    return conn.execute(
-        "SELECT * FROM item_state ORDER BY item_id, modality").fetchall()
+    return conn.execute("SELECT * FROM item_state ORDER BY item_id, modality").fetchall()
 
 
 class TestEventLogIsAppendOnly(unittest.TestCase):
@@ -71,9 +84,9 @@ class TestEventLogIsAppendOnly(unittest.TestCase):
         conn = fresh_db()
         try:
             eid = events.append(conn, "session_started", {"session_id": 1, "date": "x"})
-            with self.assertRaises(sqlite3.IntegrityError):
+            with pytest.raises(sqlite3.IntegrityError):
                 conn.execute("UPDATE event SET kind = 'z' WHERE id = ?", (eid,))
-            with self.assertRaises(sqlite3.IntegrityError):
+            with pytest.raises(sqlite3.IntegrityError):
                 conn.execute("DELETE FROM event WHERE id = ?", (eid,))
         finally:
             conn.close()
@@ -86,19 +99,19 @@ class TestProjectionIsDerived(unittest.TestCase):
         conn = fresh_db()
         try:
             seed_items(conn, 20)
-            synthetic_history(conn, 20, days=5, rng=random.Random(1))
+            synthetic_history(conn, 20, days=5, rng=random.Random(1))  # noqa: S311 - a reproducible history
 
             rebuild(conn)
             first = [tuple(r) for r in dump_state(conn)]
-            self.assertTrue(first, "projection produced no rows")
+            assert first, "projection produced no rows"
 
             # Drop it entirely and rebuild from the log — must be byte-identical.
             conn.execute("DELETE FROM item_state")
             conn.commit()
-            self.assertEqual(dump_state(conn), [])
+            assert dump_state(conn) == []
             rebuild(conn)
             second = [tuple(r) for r in dump_state(conn)]
-            self.assertEqual(first, second)
+            assert first == second
         finally:
             conn.close()
 
@@ -107,12 +120,12 @@ class TestProjectionIsDerived(unittest.TestCase):
         conn = fresh_db()
         try:
             seed_items(conn, 5)
-            synthetic_history(conn, 5, days=3, rng=random.Random(2))
+            synthetic_history(conn, 5, days=3, rng=random.Random(2))  # noqa: S311 - a reproducible history
             rebuild(conn)
             before = [tuple(r) for r in dump_state(conn)]
             time.sleep(0.05)
             rebuild(conn)
-            self.assertEqual(before, [tuple(r) for r in dump_state(conn)])
+            assert before == [tuple(r) for r in dump_state(conn)]
         finally:
             conn.close()
 
@@ -139,8 +152,8 @@ class TestSessionLoop(unittest.TestCase):
             # Generous budget; the cap should stop us well short of it.
             self._drive(conn, ["1"] * (n_new * core.MAX_ASKS_PER_ITEM + 5))
             asked = events.count(conn, "attempt")
-            self.assertLessEqual(asked, n_new * core.MAX_ASKS_PER_ITEM)
-            self.assertGreater(asked, 0)
+            assert asked <= n_new * core.MAX_ASKS_PER_ITEM
+            assert asked > 0
         finally:
             conn.close()
 
@@ -150,11 +163,9 @@ class TestSessionLoop(unittest.TestCase):
             seed_items(conn, 40)
             self._drive(conn, ["1"] * 200)
             n_attempts = events.count(conn, "attempt")
-            from backend.project import rebuild
             rebuild(conn)
-            rows = conn.execute(
-                "SELECT sum(reps) FROM item_state").fetchone()[0]
-            self.assertEqual(n_attempts, rows)
+            rows = conn.execute("SELECT sum(reps) FROM item_state").fetchone()[0]
+            assert n_attempts == rows
         finally:
             conn.close()
 
@@ -164,7 +175,7 @@ class TestSessionLoop(unittest.TestCase):
             seed_items(conn, 40)
             self._drive(conn, ["1"] * 200)
             n = events.count(conn, "item_introduced")
-            self.assertEqual(n, scheduler.NEW_PER_SESSION)
+            assert n == scheduler.NEW_PER_SESSION
         finally:
             conn.close()
 
@@ -189,7 +200,7 @@ class TestLatencyBudget(unittest.TestCase):
                 engine.submit(q.item_id, q.answer, 800)
             samples.sort()
             p99 = samples[min(int(len(samples) * 0.99), len(samples) - 1)]
-            self.assertLess(p99, 200.0, f"p99 {p99:.1f} ms exceeds the §7 budget")
+            assert p99 < 200.0, f"p99 {p99:.1f} ms exceeds the §7 budget"
         finally:
             conn.close()
 
@@ -204,12 +215,12 @@ class TestCorpusProvenance(unittest.TestCase):
             bad = conn.execute(
                 "SELECT count(*) FROM item WHERE source IS NULL OR source = ''"
             ).fetchone()[0]
-            self.assertEqual(bad, 0)
+            assert bad == 0
             generated = conn.execute(
                 "SELECT count(*) FROM item WHERE source LIKE '%ollama%'"
                 " OR source LIKE '%deepseek%' OR source LIKE '%gemma%'"
             ).fetchone()[0]
-            self.assertEqual(generated, 0, "model-authored German in Phase 0 (D4)")
+            assert generated == 0, "model-authored German in Phase 0 (D4)"
         finally:
             conn.close()
 

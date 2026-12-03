@@ -15,8 +15,9 @@ import sqlite3
 from pathlib import Path
 
 # Overridable so tests (and a second profile) never touch the real history.
-DB_PATH = Path(os.environ.get(
-    "JANA_DB", Path(__file__).resolve().parent.parent / "data" / "jana.db"))
+DB_PATH = Path(
+    os.environ.get("JANA_DB", Path(__file__).resolve().parent.parent / "data" / "jana.db")
+)
 
 # Exam date. The scheduler becomes deadline-aware at the Phase 2 gate; until
 # then this is recorded but unused.
@@ -262,8 +263,7 @@ DERIVED_TABLES = ("item_state", "confusion_edge", "grammar_state")
 
 
 def connect(path: Path | str | None = None) -> sqlite3.Connection:
-    path = Path(path) if path is not None else Path(
-        os.environ.get("JANA_DB", DB_PATH))
+    path = Path(path) if path is not None else Path(os.environ.get("JANA_DB", DB_PATH))
     path.parent.mkdir(parents=True, exist_ok=True)
     # check_same_thread=False is required, not a shortcut.
     #
@@ -323,3 +323,10 @@ def main() -> None:
 
 if __name__ == "__main__":
     main()
+
+
+def inserted_id(cursor: sqlite3.Cursor) -> int:
+    """The row id an INSERT just made. None here means the INSERT did not insert."""
+    if cursor.lastrowid is None:
+        raise RuntimeError("INSERT produced no row id")
+    return cursor.lastrowid

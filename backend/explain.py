@@ -32,8 +32,12 @@ def literal(conn: sqlite3.Connection, german: str) -> list[dict[str, Any]]:
 def grammar(german: str) -> dict[str, Any]:
     answer = agent_service.explain_grammar(german)
     if answer.output is None:
-        return {"error": f"explanation unavailable: {answer.error}",
-                "summary": "", "points": [], "word_order": ""}
+        return {
+            "error": f"explanation unavailable: {answer.error}",
+            "summary": "",
+            "points": [],
+            "word_order": "",
+        }
     return {**answer.output.model_dump(), "provenance": answer.provenance}
 
 
@@ -44,10 +48,14 @@ def correct(german: str) -> dict[str, Any]:
     beginner told a wrong sentence is right learns the error.
     """
     if not german.strip():
-        return {"has_error": False, "errors": [], "corrected_sentence": "",
-                "provenance": "none"}
+        return {"has_error": False, "errors": [], "corrected_sentence": "", "provenance": "none"}
     answer = agent_service.correct(german)
     if answer.output is None:
-        return {"has_error": None, "errors": [], "corrected_sentence": german,
-                "provenance": "none", "error": f"correction unavailable: {answer.error}"}
+        return {
+            "has_error": None,
+            "errors": [],
+            "corrected_sentence": german,
+            "provenance": "none",
+            "error": f"correction unavailable: {answer.error}",
+        }
     return {**answer.output.model_dump(), "provenance": answer.provenance}

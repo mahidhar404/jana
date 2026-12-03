@@ -74,21 +74,22 @@ def grade_written(response: str, reference: str) -> Verdict:
         return Verdict(True, reference, f"umlauts: {reference}")
     if _fold(got) in {_fold(a) for a in _alternatives(reference)}:
         return Verdict(True, reference, f"umlauts: {reference}")
-    if _distance(got, want) == 1:
+    if _one_letter_off(got, want):
         return Verdict(False, reference, "one letter off")
     return Verdict(False, reference)
 
 
+def _one_letter_off(a: str, b: str) -> bool:
+    """A Levenshtein distance of one, used only to say *how* wrong an answer was."""
+    return abs(len(a) - len(b)) <= 1 and _distance(a, b) == 1
+
+
 def _distance(a: str, b: str) -> int:
-    """Levenshtein, used only to say *how* wrong an answer was."""
-    if abs(len(a) - len(b)) > 2:
-        return 99
     previous = list(range(len(b) + 1))
     for i, ca in enumerate(a, 1):
         current = [i]
         for j, cb in enumerate(b, 1):
-            current.append(min(previous[j] + 1, current[j - 1] + 1,
-                               previous[j - 1] + (ca != cb)))
+            current.append(min(previous[j] + 1, current[j - 1] + 1, previous[j - 1] + (ca != cb)))
         previous = current
     return previous[-1]
 
@@ -104,14 +105,12 @@ def grade_conjugation(response: str, reference: str) -> Verdict:
         return Verdict(False, reference, "no answer")
     if got == want:
         return Verdict(True, reference)
-    # Try reversed word order for separable verbs: 'ab bog' → 'bog ab'
-    got_parts = got.split()
-    want_parts = want.split()
-    if len(got_parts) == len(want_parts) == 2 and got_parts[::-1] == want_parts:
+    # A separable verb typed prefix-first: 'ab bog' for 'bog ab'.
+    if got.split()[::-1] == want.split():
         return Verdict(True, reference, "word order")
     if _fold(got) == _fold(want):
         return Verdict(True, reference, f"umlauts: {reference}")
-    if _distance(got, want) == 1:
+    if _one_letter_off(got, want):
         return Verdict(False, reference, "one letter off")
     return Verdict(False, reference)
 

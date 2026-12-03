@@ -33,6 +33,8 @@ PLACEHOLDER = "[%"
 # A gloss must read as English. German orthography leaking into the English
 # column means the model echoed the prompt instead of translating it.
 GERMAN_CHARS = re.compile(r"[äöüßÄÖÜ]")
+# A flashcard gloss is a few words; anything longer is an explanation.
+MAX_GLOSS_LENGTH = 60
 
 INSTRUCTION = """You are a German-English lexicographer producing a study glossary.
 
@@ -51,9 +53,11 @@ Reply with JSON only, an object mapping each German word to its English gloss:
 
 
 def pending(conn: sqlite3.Connection, limit: int | None = None) -> list[sqlite3.Row]:
-    sql = ("SELECT id, lemma, pos, gender, principal_parts FROM item "
-           "WHERE sense_gloss_en LIKE ? ORDER BY "
-           "CASE cefr_level WHEN 'A1' THEN 1 WHEN 'A2' THEN 2 ELSE 3 END, id")
+    sql = (
+        "SELECT id, lemma, pos, gender, principal_parts FROM item "
+        "WHERE sense_gloss_en LIKE ? ORDER BY "
+        "CASE cefr_level WHEN 'A1' THEN 1 WHEN 'A2' THEN 2 ELSE 3 END, id"
+    )
     if limit:
         sql += f" LIMIT {int(limit)}"
     return conn.execute(sql, (PLACEHOLDER,)).fetchall()
@@ -67,7 +71,7 @@ def _describe(row: sqlite3.Row) -> str:
 
 def _acceptable(lemma: str, gloss: str) -> bool:
     gloss = gloss.strip()
-    if not 1 < len(gloss) < 60:
+    if not 1 < len(gloss) < MAX_GLOSS_LENGTH:
         return False
     if GERMAN_CHARS.search(gloss):
         return False
@@ -77,13 +81,12 @@ def _acceptable(lemma: str, gloss: str) -> bool:
 def translate(rows: list[sqlite3.Row]) -> dict[str, str]:
     words = [_describe(r) for r in rows]
     data = agent_service.label_words(
-        INSTRUCTION, json.dumps(words, ensure_ascii=False), max_tokens=1600)
+        INSTRUCTION, json.dumps(words, ensure_ascii=False), max_tokens=1600
+    )
     return {str(k): str(v) for k, v in data.items()}
 
 
-
-def _merge_duplicate(conn: sqlite3.Connection, placeholder_id: int,
-                     lemma: str, gloss: str) -> bool:
+def _merge_duplicate(conn: sqlite3.Connection, placeholder_id: int, lemma: str, gloss: str) -> bool:
     """Drop a placeholder row that a gloss has just revealed to be a duplicate.
 
     The Wortliste and the course corpus overlap: `Job` is imported twice, once
@@ -98,16 +101,17 @@ def _merge_duplicate(conn: sqlite3.Connection, placeholder_id: int,
     the event log, which D2 forbids outright.
     """
     referenced = conn.execute(
-        "SELECT 1 FROM item_state WHERE item_id = ? LIMIT 1",
-        (placeholder_id,)).fetchone()
+        "SELECT 1 FROM item_state WHERE item_id = ? LIMIT 1", (placeholder_id,)
+    ).fetchone()
     if referenced:
         return False
     conn.execute("DELETE FROM item WHERE id = ?", (placeholder_id,))
     return True
 
 
-def apply(conn: sqlite3.Connection, rows: list[sqlite3.Row],
-          glosses: dict[str, str], tier: str) -> tuple[int, int]:
+def apply(
+    conn: sqlite3.Connection, rows: list[sqlite3.Row], glosses: dict[str, str], tier: str
+) -> tuple[int, int]:
     """-> (glossed, merged). Merged rows are duplicates the gloss exposed."""
     written = merged = 0
     for row in rows:
@@ -118,20 +122,25 @@ def apply(conn: sqlite3.Connection, rows: list[sqlite3.Row],
         try:
             with conn:
                 conn.execute(
-                    "UPDATE item SET sense_gloss_en = ?, gloss_source = ?"
-                    " WHERE id = ?", (gloss, tier, row["id"]))
+                    "UPDATE item SET sense_gloss_en = ?, gloss_source = ? WHERE id = ?",
+                    (gloss, tier, row["id"]),
+                )
             written += 1
         except sqlite3.IntegrityError:
-            if _merge_duplicate(conn, row["id"], row["lemma"], gloss):
-                merged += 1
+            # Committed at once: the next row's failed update rolls back anything
+            # still pending, which once undid merges that had been counted.
+            with conn:
+                if _merge_duplicate(conn, row["id"], row["lemma"], gloss):
+                    merged += 1
     conn.commit()
     return written, merged
 
 
 def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--limit", type=int, default=None,
-                    help="stop after this many items (for a trial run)")
+    ap.add_argument(
+        "--limit", type=int, default=None, help="stop after this many items (for a trial run)"
+    )
     ap.add_argument("--dry-run", action="store_true")
     args = ap.parse_args()
 
@@ -154,19 +163,24 @@ def main() -> None:
     written = merged = 0
     started = time.perf_counter()
     for offset in range(0, len(todo), BATCH):
-        batch = todo[offset:offset + BATCH]
+        batch = todo[offset : offset + BATCH]
         got, dup = apply(conn, batch, translate(batch), tier)
         written += got
         merged += dup
         done = offset + len(batch)
         missed = done - written - merged
         rate = done / max(time.perf_counter() - started, 1e-6)
-        print(f"  {done:5d}/{len(todo)}  glossed={written} merged={merged} "
-              f"missed={missed}  ({rate:.1f}/s)", flush=True)
+        print(
+            f"  {done:5d}/{len(todo)}  glossed={written} merged={merged} "
+            f"missed={missed}  ({rate:.1f}/s)",
+            flush=True,
+        )
 
     remaining = len(pending(conn))
-    print(f"\ndone in {time.perf_counter() - started:.0f}s · {written} glossed, "
-          f"{merged} duplicates merged, {remaining} still missing")
+    print(
+        f"\ndone in {time.perf_counter() - started:.0f}s · {written} glossed, "
+        f"{merged} duplicates merged, {remaining} still missing"
+    )
 
 
 if __name__ == "__main__":

@@ -12,8 +12,15 @@ from typing import Any
 # The most a measure may fall below the baseline before the gate fails. 5 points is
 # about one case in twenty at k=1; tighten it once there are 50 verified cases.
 TOLERANCE = 0.05
-GATED = ("pass_rate", "pass_all_k", "schema_validity", "detection_precision",
-         "detection_recall", "correction_accuracy", "rule_accuracy")
+GATED = (
+    "pass_rate",
+    "pass_all_k",
+    "schema_validity",
+    "detection_precision",
+    "detection_recall",
+    "correction_accuracy",
+    "rule_accuracy",
+)
 
 
 @dataclass(frozen=True)
@@ -25,12 +32,16 @@ class GateResult:
 
 def check(run: dict[str, Any], baseline: dict[str, Any]) -> GateResult:
     if run["meta"]["cases_sha"] != baseline["meta"]["cases_sha"]:
-        return GateResult(False, False, [
-            "The case file changed since the baseline; rerun and commit a new baseline."])
+        return GateResult(
+            False,
+            False,
+            ["The case file changed since the baseline; rerun and commit a new baseline."],
+        )
     now, then = run["verified"], baseline["verified"]
     if not now or not then:
-        return GateResult(True, False, ["No verified cases: nothing gated. "
-                                        "Verify cases to turn the gate on."])
+        return GateResult(
+            True, False, ["No verified cases: nothing gated. Verify cases to turn the gate on."]
+        )
     lines, passed = [], True
     for name in GATED:
         before, after = then.get(name), now.get(name)

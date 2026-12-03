@@ -73,8 +73,7 @@ class Turn:
     new_words: list[str] = field(default_factory=list)
 
 
-def _target_items(conn: sqlite3.Connection, limit: int = TARGETS_PER_TURN
-                  ) -> list[sqlite3.Row]:
+def _target_items(conn: sqlite3.Connection, limit: int = TARGETS_PER_TURN) -> list[sqlite3.Row]:
     """Today's due items — the same queue the quiz draws from."""
     reviews, fresh = scheduler.plan(conn)
     rows = list(reviews) + list(fresh)
@@ -91,8 +90,7 @@ def _describe(rows: list[sqlite3.Row]) -> str:
     return ", ".join(parts)
 
 
-def detect_targets(text: str, rows: list[sqlite3.Row],
-                   lex: frozenset[str]) -> list[str]:
+def detect_targets(text: str, rows: list[sqlite3.Row], lex: frozenset[str]) -> list[str]:
     """Which target words the learner actually produced. Pure code, no model.
 
     Uses the same morphology as the validator, so `läuft` counts as `laufen`.
@@ -122,10 +120,15 @@ def _fallback(targets: list[sqlite3.Row]) -> Turn:
             en=f'How do you say "{gloss}" in German?',
             literal_en="How | says | one | [word] | in | German?",
             correction="",
-            grammar_tip="In questions with 'Wie', the conjugated verb comes in position 2 ('sagt').",
+            grammar_tip=(
+                "In questions with 'Wie', the conjugated verb comes in position 2 ('sagt')."
+            ),
             encouragement=f"Hint: it is {word}.",
             quick_replies=[f"Das ist {word}.", f"Man sagt {word}.", "Ich weiß es nicht."],
-            provenance="template", validated=True, coverage=1.0)
+            provenance="template",
+            validated=True,
+            coverage=1.0,
+        )
     return Turn(
         de="Hallo! Wie geht es dir heute?",
         en="Hello! How are you today?",
@@ -134,11 +137,18 @@ def _fallback(targets: list[sqlite3.Row]) -> Turn:
         grammar_tip="'Wie geht es dir?' uses the Dativ pronoun 'dir' (to you).",
         encouragement="Tell me in German: 'Mir geht es gut' (I am doing well).",
         quick_replies=["Mir geht es gut, danke!", "Es geht so.", "Ich lerne gerade Deutsch."],
-        provenance="template", validated=True, coverage=1.0)
+        provenance="template",
+        validated=True,
+        coverage=1.0,
+    )
 
 
-def reply(conn: sqlite3.Connection, history: list[dict[str, str]],
-          learner_said: str, session_id: int | None = None) -> Turn:
+def reply(
+    conn: sqlite3.Connection,
+    history: list[dict[str, str]],
+    learner_said: str,
+    session_id: int | None = None,
+) -> Turn:
     lex = lexicon.build(conn)
     targets = _target_items(conn)
 
@@ -146,8 +156,14 @@ def reply(conn: sqlite3.Connection, history: list[dict[str, str]],
     if session_id is not None:
         _log_production(conn, session_id, targets, used, learner_said)
 
-    conversation = [*history[-8:], {"role": "user", "content": learner_said
-                    or "Greet me warmly as my German instructor and start today's lesson."}]
+    conversation = [
+        *history[-8:],
+        {
+            "role": "user",
+            "content": learner_said
+            or "Greet me warmly as my German instructor and start today's lesson.",
+        },
+    ]
     answer = agent_service.tutor_turn(conn, _describe(targets), conversation)
     if answer.output is None:
         fallback = _fallback(targets)
@@ -155,17 +171,31 @@ def reply(conn: sqlite3.Connection, history: list[dict[str, str]],
         fallback.rejected = answer.rejected
         return fallback
     out = answer.output
-    return Turn(de=out.de, en=out.en, correction=out.correction,
-                encouragement=out.encouragement, literal_en=out.literal_en,
-                grammar_tip=out.grammar_tip, quick_replies=out.quick_replies[:3],
-                targets_used=used, provenance=answer.provenance, validated=True,
-                coverage=answer.coverage, latency_ms=answer.generation.latency_ms,
-                rejected=answer.rejected, new_words=answer.new_words)
+    return Turn(
+        de=out.de,
+        en=out.en,
+        correction=out.correction,
+        encouragement=out.encouragement,
+        literal_en=out.literal_en,
+        grammar_tip=out.grammar_tip,
+        quick_replies=out.quick_replies[:3],
+        targets_used=used,
+        provenance=answer.provenance,
+        validated=True,
+        coverage=answer.coverage,
+        latency_ms=answer.generation.latency_ms,
+        rejected=answer.rejected,
+        new_words=answer.new_words,
+    )
 
 
-def _log_production(conn: sqlite3.Connection, session_id: int,
-                    targets: list[sqlite3.Row], used: list[str],
-                    text: str) -> None:
+def _log_production(
+    conn: sqlite3.Connection,
+    session_id: int,
+    targets: list[sqlite3.Row],
+    used: list[str],
+    text: str,
+) -> None:
     """Producing a target word in free conversation is a rung-3 success.
 
     This is the join between the chat and the spaced-repetition model. Without
@@ -175,9 +205,19 @@ def _log_production(conn: sqlite3.Connection, session_id: int,
     for row in targets:
         if row["lemma"] not in used:
             continue
-        events.append(conn, "attempt", {
-            "session_id": session_id, "item_id": row["item_id"],
-            "modality": row["modality"], "rung": 3, "task_type": "conversation",
-            "exercise_id": None, "response": text[:200], "correct": True,
-            "grade": events.GOOD, "latency_ms": None,
-        })
+        events.append(
+            conn,
+            "attempt",
+            {
+                "session_id": session_id,
+                "item_id": row["item_id"],
+                "modality": row["modality"],
+                "rung": 3,
+                "task_type": "conversation",
+                "exercise_id": None,
+                "response": text[:200],
+                "correct": True,
+                "grade": events.GOOD,
+                "latency_ms": None,
+            },
+        )

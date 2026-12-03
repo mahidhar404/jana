@@ -50,7 +50,8 @@ from dataclasses import dataclass, field
 from datetime import date as date_type
 from typing import Any
 
-from backend import agent_service, events, explain, lexicon, scheduler
+from backend import agent_service, db, events, explain, lexicon, memory, scheduler, wordlookup
+from backend.tutor import detect_targets
 
 # A session, not a marathon. Fifty turns is two model calls and a TTS
 # playback each — an hour that never finishes, so the map never moves.
@@ -141,11 +142,15 @@ ARC: list[tuple[str, str, str, str]] = [
 GERMAN_MARKERS = re.compile(
     r"\b(ich|du|er|sie|es|wir|ihr|der|die|das|ein|eine|und|ist|sind|nicht|"
     r"mit|für|auf|zu|von|habe|hat|bin|kann|möchte|nach|aus|im|am|bei|"
-    r"sehr|auch|noch|schon|wie|was|wo|wann|warum|guten|danke|bitte)\b", re.I)
+    r"sehr|auch|noch|schon|wie|was|wo|wann|warum|guten|danke|bitte)\b",
+    re.I,
+)
 ENGLISH_MARKERS = re.compile(
     r"\b(i|you|he|she|it|we|they|the|a|an|and|is|are|not|with|for|on|to|"
     r"from|have|has|am|can|would|want|my|your|what|where|when|why|how|"
-    r"please|thanks|hello|sorry)\b", re.I)
+    r"please|thanks|hello|sorry)\b",
+    re.I,
+)
 
 
 def detect_language(text: str) -> str:
@@ -206,12 +211,10 @@ def _scene(day_number: int) -> tuple[str, str, str, str]:
 
 def revisit_days(day_number: int) -> list[int]:
     """Earlier days whose vocabulary is due to reappear today."""
-    return [day_number - offset for offset in REVIEW_OFFSETS
-            if day_number - offset >= 1]
+    return [day_number - offset for offset in REVIEW_OFFSETS if day_number - offset >= 1]
 
 
-def recall_targets(conn: sqlite3.Connection, day_number: int,
-                   limit: int = 4) -> list[sqlite3.Row]:
+def recall_targets(conn: sqlite3.Connection, day_number: int, limit: int = 4) -> list[sqlite3.Row]:
     """Words from earlier episodes that today's conversation should walk past.
 
     Ordered by how long ago they were met, oldest first, because the oldest is
@@ -220,22 +223,24 @@ def recall_targets(conn: sqlite3.Connection, day_number: int,
     days = revisit_days(day_number)
     if not days:
         return []
-    placeholders = ",".join("?" * len(days))
     return conn.execute(
-        f"""SELECT i.id AS item_id, 'text' AS modality, 1 AS rung, NULL AS due_at,
+        """SELECT i.id AS item_id, 'text' AS modality, 1 AS rung, NULL AS due_at,
                    i.lemma, i.gender, i.pos, i.sense_gloss_en, d.day_number,
                    d.title AS from_scene
             FROM story_vocab v
             JOIN story_day d ON d.id = v.day_id
             JOIN item i      ON i.id = v.item_id
-            WHERE d.day_number IN ({placeholders})
+            WHERE d.day_number IN (SELECT value FROM json_each(?))
               AND i.sense_gloss_en NOT LIKE '[%'
             ORDER BY d.day_number ASC, random()
-            LIMIT ?""", (*days, limit)).fetchall()
+            LIMIT ?""",
+        (json.dumps(days), limit),
+    ).fetchall()
 
 
-def _targets(conn: sqlite3.Connection, limit: int = 8,
-             day_number: int | None = None) -> list[sqlite3.Row]:
+def _targets(
+    conn: sqlite3.Connection, limit: int = 8, day_number: int | None = None
+) -> list[sqlite3.Row]:
     """Today's word list: what FSRS says is due, plus what the story owes back.
 
     Blending the two is the point. FSRS alone would drill the right words with
@@ -252,8 +257,7 @@ def _targets(conn: sqlite3.Connection, limit: int = 8,
         return due
     recalled = recall_targets(conn, day_number)
     seen = {r["item_id"] for r in due}
-    return due[: max(0, limit - len(recalled))] + [
-        r for r in recalled if r["item_id"] not in seen]
+    return due[: max(0, limit - len(recalled))] + [r for r in recalled if r["item_id"] not in seen]
 
 
 def link_vocabulary(conn: sqlite3.Connection, day_id: int, german: str) -> int:
@@ -264,22 +268,20 @@ def link_vocabulary(conn: sqlite3.Connection, day_id: int, german: str) -> int:
     time is right. Deliberately tolerant — a word that cannot be resolved is
     skipped, not guessed at.
     """
-    from backend import wordlookup
-
     index = wordlookup.build_index(conn)
     ids: set[int] = set()
     for token in wordlookup.WORD.findall(german):
         entry = wordlookup.lookup(conn, token, index)
         if not entry.found or not entry.gloss:
             continue
-        row = conn.execute("SELECT id FROM item WHERE lemma = ? LIMIT 1",
-                           (entry.lemma,)).fetchone()
+        row = conn.execute("SELECT id FROM item WHERE lemma = ? LIMIT 1", (entry.lemma,)).fetchone()
         if row:
             ids.add(int(row["id"]))
     for item_id in ids:
         conn.execute(
-            "INSERT OR IGNORE INTO story_vocab (day_id, item_id, first_seen)"
-            " VALUES (?, ?, ?)", (day_id, item_id, events.now()))
+            "INSERT OR IGNORE INTO story_vocab (day_id, item_id, first_seen) VALUES (?, ?, ?)",
+            (day_id, item_id, events.now()),
+        )
     conn.commit()
     return len(ids)
 
@@ -301,14 +303,16 @@ def _vocab_line(rows: list[sqlite3.Row]) -> str:
 
 def open_day(conn: sqlite3.Connection, day_number: int | None = None) -> Day:
     """Today's episode, created with its opening line if it does not exist."""
-    row = conn.execute(
-        "SELECT * FROM story_day WHERE status = 'open' ORDER BY day_number DESC"
-        " LIMIT 1").fetchone() if day_number is None else conn.execute(
-        "SELECT * FROM story_day WHERE day_number = ?", (day_number,)).fetchone()
+    row = (
+        conn.execute(
+            "SELECT * FROM story_day WHERE status = 'open' ORDER BY day_number DESC LIMIT 1"
+        ).fetchone()
+        if day_number is None
+        else conn.execute("SELECT * FROM story_day WHERE day_number = ?", (day_number,)).fetchone()
+    )
 
     if row is None:
-        highest = conn.execute(
-            "SELECT coalesce(max(day_number), 0) FROM story_day").fetchone()[0]
+        highest = conn.execute("SELECT coalesce(max(day_number), 0) FROM story_day").fetchone()[0]
         number = day_number or highest + 1
         title, setting, npc, theme = _scene(number)
         targets = _targets(conn, day_number=number)
@@ -317,35 +321,61 @@ def open_day(conn: sqlite3.Connection, day_number: int | None = None) -> Day:
                    setting_en, npc_name, npc_role, theme, target_ids,
                    status, created_at)
                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)""",
-            (number, date_type.today().isoformat(), title, setting, setting,
-             npc, npc, theme,
-             json.dumps([r["item_id"] for r in targets]), events.now()))
+            (
+                number,
+                date_type.today().isoformat(),
+                title,
+                setting,
+                setting,
+                npc,
+                npc,
+                theme,
+                json.dumps([r["item_id"] for r in targets]),
+                events.now(),
+            ),
+        )
         conn.commit()
-        row = conn.execute("SELECT * FROM story_day WHERE id = ?",
-                           (cur.lastrowid,)).fetchone()
+        row = conn.execute("SELECT * FROM story_day WHERE id = ?", (cur.lastrowid,)).fetchone()
 
     day = _load(conn, row)
     if not day.turns:
         opening = _npc_turn(conn, day, [])
         _save_turn(conn, day.id, 1, opening)
-        day = _load(conn, conn.execute("SELECT * FROM story_day WHERE id = ?",
-                                       (day.id,)).fetchone())
+        day = _load(
+            conn, conn.execute("SELECT * FROM story_day WHERE id = ?", (day.id,)).fetchone()
+        )
     return day
 
 
 def _load(conn: sqlite3.Connection, row: sqlite3.Row) -> Day:
-    turns = [Turn(speaker=t["speaker"], de=t["de"], en=t["en"] or "",
-                  correction=t["correction"] or "",
-                  learner_input=t["learner_input"] or "",
-                  input_lang=t["input_lang"] or "", ord=t["ord"],
-                  provenance=t["provenance"] or "", validated=bool(t["validated"]))
-             for t in conn.execute(
-                 "SELECT * FROM story_turn WHERE day_id = ? ORDER BY ord",
-                 (row["id"],))]
-    return Day(id=row["id"], day_number=row["day_number"], title=row["title"],
-               setting_de=row["setting_de"], setting_en=row["setting_en"],
-               npc_name=row["npc_name"], npc_role=row["npc_role"],
-               theme=row["theme"], status=row["status"], turns=turns)
+    turns = [
+        Turn(
+            speaker=t["speaker"],
+            de=t["de"],
+            en=t["en"] or "",
+            correction=t["correction"] or "",
+            learner_input=t["learner_input"] or "",
+            input_lang=t["input_lang"] or "",
+            ord=t["ord"],
+            provenance=t["provenance"] or "",
+            validated=bool(t["validated"]),
+        )
+        for t in conn.execute(
+            "SELECT * FROM story_turn WHERE day_id = ? ORDER BY ord", (row["id"],)
+        )
+    ]
+    return Day(
+        id=row["id"],
+        day_number=row["day_number"],
+        title=row["title"],
+        setting_de=row["setting_de"],
+        setting_en=row["setting_en"],
+        npc_name=row["npc_name"],
+        npc_role=row["npc_role"],
+        theme=row["theme"],
+        status=row["status"],
+        turns=turns,
+    )
 
 
 def _save_turn(conn: sqlite3.Connection, day_id: int, ord_: int, turn: Turn) -> None:
@@ -353,12 +383,23 @@ def _save_turn(conn: sqlite3.Connection, day_id: int, ord_: int, turn: Turn) -> 
         """INSERT INTO story_turn (day_id, ord, speaker, de, en, learner_input,
                input_lang, correction, provenance, validated, created_at)
            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (day_id, ord_, turn.speaker, turn.de, turn.en, turn.learner_input,
-         turn.input_lang, turn.correction, turn.provenance,
-         int(turn.validated), events.now()))
+        (
+            day_id,
+            ord_,
+            turn.speaker,
+            turn.de,
+            turn.en,
+            turn.learner_input,
+            turn.input_lang,
+            turn.correction,
+            turn.provenance,
+            int(turn.validated),
+            events.now(),
+        ),
+    )
     conn.commit()
     link_vocabulary(conn, day_id, turn.de)
-    _remember(conn, int(cursor.lastrowid), turn)
+    _remember(conn, db.inserted_id(cursor), turn)
 
 
 def _remember(conn: sqlite3.Connection, turn_id: int, turn: Turn) -> None:
@@ -368,16 +409,7 @@ def _remember(conn: sqlite3.Connection, turn_id: int, turn: Turn) -> None:
     searchable tomorrow is missing today. A missing embedder leaves the turn
     unembedded for `memory index` to pick up later; the conversation goes on.
     """
-    vectors = agent_service.embed([f"{turn.de} — {turn.en}".strip(" —")])
-    if not vectors:
-        return
-    conn.execute(
-        """INSERT OR REPLACE INTO embedding
-           (kind, ref_id, text, model, dim, vector, created_at)
-           VALUES ('story_turn', ?, ?, ?, ?, ?, datetime('now'))""",
-        (turn_id, turn.de, agent_service.EMBED_MODEL, len(vectors[0]),
-         vectors[0].tobytes()))
-    conn.commit()
+    memory.remember(conn, "story_turn", turn_id, turn.de, f"{turn.de} — {turn.en}".strip(" —"))
 
 
 def _history(day: Day, limit: int = 10) -> str:
@@ -389,44 +421,88 @@ def _history(day: Day, limit: int = 10) -> str:
 
 
 def _npc_turn(conn: sqlite3.Connection, day: Day, targets: list[sqlite3.Row]) -> Turn:
-    answer = agent_service.npc_line(
-        conn, setting=day.setting_de, npc=day.npc_name, theme=day.theme,
-        vocabulary=_vocab_line(targets), history=_history(day) if day.turns else "")
+    scene = agent_service.Scene(day.setting_de, day.npc_name, day.theme, _vocab_line(targets))
+    answer = agent_service.npc_line(conn, scene, _history(day) if day.turns else "")
     if answer.output is None:
-        return Turn("npc", "Entschuldigung, wie bitte?", "Sorry, what was that?",
-                    provenance="template", validated=True)
-    return Turn("npc", answer.output.de, answer.output.en, provenance=answer.provenance,
-                validated=True, new_words=answer.new_words)
+        return Turn(
+            "npc",
+            "Entschuldigung, wie bitte?",
+            "Sorry, what was that?",
+            provenance="template",
+            validated=True,
+        )
+    return Turn(
+        "npc",
+        answer.output.de,
+        answer.output.en,
+        provenance=answer.provenance,
+        validated=True,
+        new_words=answer.new_words,
+    )
 
 
 def _render_learner(conn: sqlite3.Connection, day: Day, english: str) -> Turn:
     """He said it in English; his character says it in German."""
-    answer = agent_service.learner_line(conn, setting=day.setting_de, npc=day.npc_name,
-                                        english=english)
+    answer = agent_service.learner_line(
+        conn, setting=day.setting_de, npc=day.npc_name, english=english
+    )
     if answer.output is None:
-        return Turn("learner", english, english, learner_input=english,
-                    input_lang="en", provenance="template",
-                    correction="Could not render that — try shorter English.")
-    return Turn("learner", answer.output.de, english, correction=answer.output.note,
-                learner_input=english, input_lang="en", provenance=answer.provenance,
-                validated=True, new_words=answer.new_words)
+        return Turn(
+            "learner",
+            english,
+            english,
+            learner_input=english,
+            input_lang="en",
+            provenance="template",
+            correction="Could not render that — try shorter English.",
+        )
+    return Turn(
+        "learner",
+        answer.output.de,
+        english,
+        correction=answer.output.note,
+        learner_input=english,
+        input_lang="en",
+        provenance=answer.provenance,
+        validated=True,
+        new_words=answer.new_words,
+    )
 
 
 def _check_learner(conn: sqlite3.Connection, german: str) -> Turn:
     """He attempted German; correct it and name the rule."""
     result = explain.correct(german)
     if result.get("error"):
-        return Turn("learner", german, "", correction="Could not check this sentence.",
-                    learner_input=german, input_lang="de", provenance="none")
-    note = " · ".join(f"{e['span']} → {e['correction']} ({e['rule_id']})"
-                      for e in result["errors"][:2])
-    return Turn("learner", result["corrected_sentence"] or german, "", correction=note,
-                learner_input=german, input_lang="de",
-                provenance=result["provenance"], validated=True)
+        return Turn(
+            "learner",
+            german,
+            "",
+            correction="Could not check this sentence.",
+            learner_input=german,
+            input_lang="de",
+            provenance="none",
+        )
+    note = " · ".join(
+        f"{e['span']} → {e['correction']} ({e['rule_id']})" for e in result["errors"][:2]
+    )
+    return Turn(
+        "learner",
+        result["corrected_sentence"] or german,
+        "",
+        correction=note,
+        learner_input=german,
+        input_lang="de",
+        provenance=result["provenance"],
+        validated=True,
+    )
 
 
-def speak(conn: sqlite3.Connection, text: str, session_id: int | None = None,
-          day_number: int | None = None) -> dict[str, Any]:
+def speak(
+    conn: sqlite3.Connection,
+    text: str,
+    session_id: int | None = None,
+    day_number: int | None = None,
+) -> dict[str, Any]:
     """The learner's half of an exchange, and nothing else.
 
     Split from the reply on purpose. Doing both in one request meant two model
@@ -440,47 +516,56 @@ def speak(conn: sqlite3.Connection, text: str, session_id: int | None = None,
     """
     day = open_day(conn, day_number)
     language = detect_language(text)
-    learner = (_check_learner(conn, text) if language == "de"
-               else _render_learner(conn, day, text))
+    learner = _check_learner(conn, text) if language == "de" else _render_learner(conn, day, text)
 
     _save_turn(conn, day.id, len(day.turns) + 1, learner)
-    _log_production(conn, session_id, _targets(conn, day_number=day.day_number),
-                    learner)
+    _log_production(conn, session_id, _targets(conn, day_number=day.day_number), learner)
 
     return {
-        "turn": learner.__dict__, "day_number": day.day_number,
-        "turns_used": day.learner_turns + 1, "turns_target": TURNS_PER_DAY,
+        "turn": learner.__dict__,
+        "day_number": day.day_number,
+        "turns_used": day.learner_turns + 1,
+        "turns_target": TURNS_PER_DAY,
     }
 
 
-def reply(conn: sqlite3.Connection,
-          day_number: int | None = None) -> dict[str, Any]:
+def reply(conn: sqlite3.Connection, day_number: int | None = None) -> dict[str, Any]:
     """The other character's answer. Fetched after the learner's line is on screen."""
     day = open_day(conn, day_number)
     npc = _npc_turn(conn, day, _targets(conn, day_number=day.day_number))
     _save_turn(conn, day.id, len(day.turns) + 1, npc)
 
     return {
-        "turn": npc.__dict__, "day_number": day.day_number,
-        "turns_used": day.learner_turns, "turns_target": TURNS_PER_DAY,
+        "turn": npc.__dict__,
+        "day_number": day.day_number,
+        "turns_used": day.learner_turns,
+        "turns_target": TURNS_PER_DAY,
         "complete": day.complete,
     }
 
 
-def say(conn: sqlite3.Connection, text: str, session_id: int | None = None,
-        day_number: int | None = None) -> dict[str, Any]:
+def say(
+    conn: sqlite3.Connection,
+    text: str,
+    session_id: int | None = None,
+    day_number: int | None = None,
+) -> dict[str, Any]:
     """Both halves in one call. Kept for scripts and tests; the UI uses the split."""
     spoken = speak(conn, text, session_id, day_number)
     answered = reply(conn, day_number)
     return {
-        "learner": spoken["turn"], "npc": answered["turn"],
-        "turns_used": answered["turns_used"], "turns_target": TURNS_PER_DAY,
-        "complete": answered["complete"], "day_number": answered["day_number"],
+        "learner": spoken["turn"],
+        "npc": answered["turn"],
+        "turns_used": answered["turns_used"],
+        "turns_target": TURNS_PER_DAY,
+        "complete": answered["complete"],
+        "day_number": answered["day_number"],
     }
 
 
-def _log_production(conn: sqlite3.Connection, session_id: int | None,
-                    targets: list[sqlite3.Row], turn: Turn) -> None:
+def _log_production(
+    conn: sqlite3.Connection, session_id: int | None, targets: list[sqlite3.Row], turn: Turn
+) -> None:
     """Credit target words the learner's own sentence used.
 
     Rung 3 when he wrote the German himself; rung 2 when he wrote English and
@@ -491,20 +576,27 @@ def _log_production(conn: sqlite3.Connection, session_id: int | None,
     if not targets or not turn.validated:
         return
     lex = lexicon.build(conn)
-    from backend.tutor import detect_targets
     used = detect_targets(turn.de, targets, lex)
     rung = 3 if turn.input_lang == "de" else 2
     for row in targets:
         if row["lemma"] not in used:
             continue
-        events.append(conn, "attempt", {
-            "session_id": session_id, "item_id": row["item_id"],
-            "modality": row["modality"], "rung": rung,
-            "task_type": f"story_{turn.input_lang or 'en'}",
-            "exercise_id": None, "response": turn.de[:200],
-            "correct": not turn.correction, "grade": events.GOOD,
-            "latency_ms": None,
-        })
+        events.append(
+            conn,
+            "attempt",
+            {
+                "session_id": session_id,
+                "item_id": row["item_id"],
+                "modality": row["modality"],
+                "rung": rung,
+                "task_type": f"story_{turn.input_lang or 'en'}",
+                "exercise_id": None,
+                "response": turn.de[:200],
+                "correct": not turn.correction,
+                "grade": events.GOOD,
+                "latency_ms": None,
+            },
+        )
 
 
 def day_vocabulary(conn: sqlite3.Connection, day_number: int) -> list[dict]:
@@ -517,7 +609,9 @@ def day_vocabulary(conn: sqlite3.Connection, day_number: int) -> list[dict]:
     """
     rows = conn.execute(
         """SELECT t.de FROM story_turn t JOIN story_day d ON d.id = t.day_id
-           WHERE d.day_number = ?""", (day_number,)).fetchall()
+           WHERE d.day_number = ?""",
+        (day_number,),
+    ).fetchall()
     seen: dict[str, dict] = {}
     for row in rows:
         for word in explain.literal(conn, row["de"]):
@@ -527,11 +621,14 @@ def day_vocabulary(conn: sqlite3.Connection, day_number: int) -> list[dict]:
 
 
 def transcript(conn: sqlite3.Connection, day_number: int) -> str:
-    day_row = conn.execute("SELECT id FROM story_day WHERE day_number = ?",
-                           (day_number,)).fetchone()
+    day_row = conn.execute(
+        "SELECT id FROM story_day WHERE day_number = ?", (day_number,)
+    ).fetchone()
     if day_row is None:
         return ""
     return "\n".join(
-        r["de"] for r in conn.execute(
-            "SELECT de FROM story_turn WHERE day_id = ? ORDER BY ord",
-            (day_row["id"],)))
+        r["de"]
+        for r in conn.execute(
+            "SELECT de FROM story_turn WHERE day_id = ? ORDER BY ord", (day_row["id"],)
+        )
+    )

@@ -33,8 +33,7 @@ def main() -> None:
     rows = []
     for path in html_gloss.find_files():
         rows.extend(html_gloss.parse(path))
-    print(f"corpus glossaries: {html_gloss.load(conn, rows)} items "
-          f"from {len(rows)} pairs")
+    print(f"corpus glossaries: {html_gloss.load(conn, rows)} items from {len(rows)} pairs")
 
     for filename, cefr in WORTLISTEN:
         path = RAW / filename
@@ -45,21 +44,25 @@ def main() -> None:
         items = wortliste.parse_items(text, cefr)
         n_items, _ = wortliste.load(conn, items, [], f"goethe:{filename}")
         n_tokens = wortliste.load_tokens(
-            conn, wortliste.parse_tokens(text), cefr, f"goethe:{filename}")
-        print(f"{cefr} Wortliste: {n_items} new items, "
-              f"{n_tokens} new permitted tokens")
+            conn, wortliste.parse_tokens(text), cefr, f"goethe:{filename}"
+        )
+        print(f"{cefr} Wortliste: {n_items} new items, {n_tokens} new permitted tokens")
 
     summary = conn.execute(
         """SELECT count(*) AS total,
                   sum(sense_gloss_en NOT LIKE '[%') AS glossed,
                   sum(gender IS NOT NULL) AS gendered,
                   sum(principal_parts IS NOT NULL) AS with_parts,
-                  sum(sense_gloss_en LIKE '[%' AND gender IS NULL AND principal_parts IS NULL) AS unteachable
-           FROM item""").fetchone()
-    print(f"\n  {summary['total']} items · {summary['glossed']} glossed "
-          f"· {summary['gendered']} with gender "
-          f"· {summary['with_parts']} with verb conjugations "
-          f"· {summary['unteachable']} not yet teachable")
+                  sum(sense_gloss_en LIKE '[%' AND gender IS NULL
+                      AND principal_parts IS NULL) AS unteachable
+           FROM item"""
+    ).fetchone()
+    print(
+        f"\n  {summary['total']} items · {summary['glossed']} glossed "
+        f"· {summary['gendered']} with gender "
+        f"· {summary['with_parts']} with verb conjugations "
+        f"· {summary['unteachable']} not yet teachable"
+    )
 
 
 if __name__ == "__main__":

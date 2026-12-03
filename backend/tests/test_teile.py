@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import inspect
 import unittest
 
 from backend import agent_service, modules, teile
@@ -16,14 +17,24 @@ class TestCoverage(unittest.TestCase):
         for modul, count in self.OFFICIAL.items():
             for teil in range(1, count + 1):
                 built = (modul, teil) in teile.BUILDERS
-                legacy = hasattr(modules, f"{modul}_teil") or hasattr(
-                    modules, f"{modul}_prompt") or hasattr(modules, f"{modul}_task")
-                self.assertTrue(built or legacy, f"{modul} Teil {teil} unreachable")
+                legacy = (
+                    hasattr(modules, f"{modul}_teil")
+                    or hasattr(modules, f"{modul}_prompt")
+                    or hasattr(modules, f"{modul}_task")
+                )
+                assert built or legacy, f"{modul} Teil {teil} unreachable"
 
     def test_the_seven_that_were_missing_are_present(self) -> None:
-        for key in (("lesen", 3), ("lesen", 4), ("lesen", 5), ("hoeren", 2),
-                    ("hoeren", 4), ("schreiben", 3), ("sprechen", 3)):
-            self.assertIn(key, teile.BUILDERS)
+        for key in (
+            ("lesen", 3),
+            ("lesen", 4),
+            ("lesen", 5),
+            ("hoeren", 2),
+            ("hoeren", 4),
+            ("schreiben", 3),
+            ("sprechen", 3),
+        ):
+            assert key in teile.BUILDERS
 
 
 class TestStructuralFieldsAreNotGerman(unittest.TestCase):
@@ -36,47 +47,47 @@ class TestStructuralFieldsAreNotGerman(unittest.TestCase):
     """
 
     def test_answer_keys_are_skipped(self) -> None:
-        payload = {"ads": [{"key": "a", "text": "Zimmer frei."}],
-                   "situations": [{"text": "Anna sucht ein Zimmer.", "answer": "a"}]}
+        payload = {
+            "ads": [{"key": "a", "text": "Zimmer frei."}],
+            "situations": [{"text": "Anna sucht ein Zimmer.", "answer": "a"}],
+        }
         german = agent_service.german_strings(payload)
         # Check the extracted list, not a joined string: "a" occurs inside
         # "Anna" and a substring assertion would pass for the wrong reason.
-        self.assertNotIn("a", german)
-        self.assertIn("Zimmer frei.", german)
+        assert "a" not in german
+        assert "Zimmer frei." in german
 
     def test_stance_and_speaker_labels_are_skipped(self) -> None:
-        payload = {"opinions": [{"name": "Lena", "text": "Gute Idee.",
-                                 "stance": "dafür"}],
-                   "turns": [{"speaker": "a", "text": "Ich fahre gern."}]}
+        payload = {
+            "opinions": [{"name": "Lena", "text": "Gute Idee.", "stance": "dafür"}],
+            "turns": [{"speaker": "a", "text": "Ich fahre gern."}],
+        }
         german = agent_service.german_strings(payload)
-        self.assertNotIn("dafür", german)
-        self.assertNotIn("a", german)
+        assert "dafür" not in german
+        assert "a" not in german
 
     def test_short_tokens_are_not_treated_as_words(self) -> None:
-        self.assertEqual(agent_service.german_strings({"x": "ab"}), [])
+        assert agent_service.german_strings({"x": "ab"}) == []
 
     def test_real_german_still_reaches_the_validator(self) -> None:
         payload = {"text": "Der Zug fährt nach Berlin.", "en": "The train goes to Berlin."}
         german = agent_service.german_strings(payload)
-        self.assertEqual(german, ["Der Zug fährt nach Berlin."])
+        assert german == ["Der Zug fährt nach Berlin."]
 
 
 class TestFormatShapes(unittest.TestCase):
     def test_matching_teil_offers_a_none_of_these_option(self) -> None:
         """Ruling out is the skill Teil 3 tests; without x it is pure matching."""
-        import inspect
         source = inspect.getsource(teile.lesen_teil3)
-        self.assertIn('"x"', source)
+        assert '"x"' in source
 
     def test_single_listen_is_stated_in_the_instruction(self) -> None:
-        import inspect
         source = inspect.getsource(teile.hoeren_teil2)
-        self.assertIn("EINMAL", source)
+        assert "EINMAL" in source
 
     def test_formal_register_is_required_in_schreiben_teil3(self) -> None:
-        import inspect
         source = inspect.getsource(teile.schreiben_teil3)
-        self.assertIn("'Sie'", source)
+        assert "'Sie'" in source
 
 
 if __name__ == "__main__":

@@ -27,11 +27,20 @@ def test_a_failed_correction_never_says_the_sentence_is_right(stub_model: StubMo
 
 
 def test_a_correction_comes_back_in_the_taxonomy(stub_model: StubModel) -> None:
-    stub_model.replies.append({
-        "has_error": True,
-        "errors": [{"span": "ein", "correction": "einen", "rule_id": "ART_ACC_MASC",
-                    "explanation": "Hund is masculine; haben takes the accusative."}],
-        "corrected_sentence": "Ich habe einen Hund."})
+    stub_model.replies.append(
+        {
+            "has_error": True,
+            "errors": [
+                {
+                    "span": "ein",
+                    "correction": "einen",
+                    "rule_id": "ART_ACC_MASC",
+                    "explanation": "Hund is masculine; haben takes the accusative.",
+                }
+            ],
+            "corrected_sentence": "Ich habe einen Hund.",
+        }
+    )
     result = explain.correct("Ich habe ein Hund.")
     assert result["corrected_sentence"] == "Ich habe einen Hund."
     assert result["errors"][0]["rule_id"] == "ART_ACC_MASC"
@@ -64,9 +73,17 @@ def test_a_grader_failure_is_reported_not_scored(stub_model: StubModel) -> None:
 
 
 def test_a_grade_is_totalled_from_the_four_criteria(stub_model: StubModel) -> None:
-    stub_model.replies.append({"erfuellung": 4, "kohaerenz": 3, "wortschatz": 3,
-                               "strukturen": 2, "corrections": [], "feedback": "Gut.",
-                               "better_version": "Ich bin müde."})
+    stub_model.replies.append(
+        {
+            "erfuellung": 4,
+            "kohaerenz": 3,
+            "wortschatz": 3,
+            "strukturen": 2,
+            "corrections": [],
+            "feedback": "Gut.",
+            "better_version": "Ich bin müde.",
+        }
+    )
     result = modules.grade_schreiben("Ich bin müde.", 1)
     assert (result["total"], result["max"]) == (12, 20)
 

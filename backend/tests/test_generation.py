@@ -14,7 +14,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from backend import lexicon
+from backend import lexicon, tutor
 from backend.db import connect, init_db
 
 
@@ -23,9 +23,27 @@ def lexicon_db() -> sqlite3.Connection:
     init_db(conn)
     conn.executemany(
         "INSERT INTO syllabus_token (token, cefr_level, source) VALUES (?, 'B1', 't')",
-        [(w,) for w in ("hund", "groß", "park", "laufen", "gehen", "morgen",
-                        "zug", "berlin", "wohnung", "putzen", "freitag",
-                        "telefonieren", "gestern", "freundin", "fahren")])
+        [
+            (w,)
+            for w in (
+                "hund",
+                "groß",
+                "park",
+                "laufen",
+                "gehen",
+                "morgen",
+                "zug",
+                "berlin",
+                "wohnung",
+                "putzen",
+                "freitag",
+                "telefonieren",
+                "gestern",
+                "freundin",
+                "fahren",
+            )
+        ],
+    )
     conn.commit()
     return conn
 
@@ -41,36 +59,36 @@ class TestLexicon(unittest.TestCase):
     def test_inflected_forms_of_known_words_pass(self) -> None:
         """laufen -> läuft: German changes the stem, not only the ending."""
         for word in ("läuft", "geht", "gefahren", "telefoniert", "größer"):
-            self.assertTrue(lexicon._known(word, self.lex), word)
+            assert lexicon._known(word, self.lex), word
 
     def test_out_of_syllabus_vocabulary_is_caught(self) -> None:
         report = lexicon.check(
-            "Die Quantenverschränkung ist epistemologisch unzugänglich.", self.lex)
-        self.assertFalse(report.ok)
-        self.assertIn("epistemologisch", report.unknown)
+            "Die Quantenverschränkung ist epistemologisch unzugänglich.", self.lex
+        )
+        assert not report.ok
+        assert "epistemologisch" in report.unknown
 
     def test_one_new_word_is_allowed_and_surfaced(self) -> None:
         """A single unknown word in context is i+1, not a failure."""
         report = lexicon.check("Der Hund ist im Park und bellt.", self.lex)
-        self.assertTrue(report.ok)
-        self.assertEqual(report.new_words, ["bellt"])
+        assert report.ok
+        assert report.new_words == ["bellt"]
 
     def test_two_new_words_is_refused(self) -> None:
-        report = lexicon.check(
-            "Der Hund bellt und knurrt im Park.", self.lex)
-        self.assertFalse(report.ok)
-        self.assertEqual(report.new_words, [])
+        report = lexicon.check("Der Hund bellt und knurrt im Park.", self.lex)
+        assert not report.ok
+        assert report.new_words == []
 
     def test_function_words_never_count_against_a_sentence(self) -> None:
         report = lexicon.check(
-            "Ich möchte mit dem Zug nach Berlin fahren, weil es nicht "
-            "teuer ist.", self.lex)
-        self.assertTrue(report.ok, report.unknown)
+            "Ich möchte mit dem Zug nach Berlin fahren, weil es nicht teuer ist.", self.lex
+        )
+        assert report.ok, report.unknown
 
     def test_names_are_not_syllabus_violations(self) -> None:
         report = lexicon.check("Der Hund von Mahidhar ist groß.", self.lex)
-        self.assertTrue(report.ok)
-        self.assertIn("Mahidhar", report.proper_nouns)
+        assert report.ok
+        assert "Mahidhar" in report.proper_nouns
 
 
 class TestTargetDetection(unittest.TestCase):
@@ -81,28 +99,27 @@ class TestTargetDetection(unittest.TestCase):
         self.conn.execute(
             """INSERT INTO item (id, lemma, pos, gender, sense_gloss_en,
                                  cefr_level, item_type, source)
-               VALUES (1, 'laufen', 'verb', NULL, 'to run', 'A1', 'vocab', 't')""")
+               VALUES (1, 'laufen', 'verb', NULL, 'to run', 'A1', 'vocab', 't')"""
+        )
         self.conn.commit()
 
     def tearDown(self) -> None:
         self.conn.close()
 
     def test_inflected_use_of_a_target_counts(self) -> None:
-        from backend import tutor
         rows = self.conn.execute(
-            "SELECT id AS item_id, lemma, gender, sense_gloss_en, 'text' AS modality"
-            " FROM item").fetchall()
+            "SELECT id AS item_id, lemma, gender, sense_gloss_en, 'text' AS modality FROM item"
+        ).fetchall()
         lex = lexicon.build(self.conn)
         used = tutor.detect_targets("Ich läuft jeden Tag im Park.", rows, lex)
-        self.assertEqual(used, ["laufen"])
+        assert used == ["laufen"]
 
     def test_unused_target_is_not_credited(self) -> None:
-        from backend import tutor
         rows = self.conn.execute(
-            "SELECT id AS item_id, lemma, gender, sense_gloss_en, 'text' AS modality"
-            " FROM item").fetchall()
+            "SELECT id AS item_id, lemma, gender, sense_gloss_en, 'text' AS modality FROM item"
+        ).fetchall()
         lex = lexicon.build(self.conn)
-        self.assertEqual(tutor.detect_targets("Ich esse Brot.", rows, lex), [])
+        assert tutor.detect_targets("Ich esse Brot.", rows, lex) == []
 
 
 if __name__ == "__main__":
