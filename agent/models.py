@@ -1,9 +1,9 @@
 """The one way Jana talks to a language model.
 
-Every provider is reached through its OpenAI-compatible endpoint with the `openai`
-SDK: Ollama on this machine, DeepSeek, OpenRouter and Anthropic. A provider is a
-row in `PROVIDERS`, not a module, so adding one is a line, and the eval harness can
-run the same task on any of them.
+Ollama on this machine, DeepSeek and OpenRouter are reached through their
+OpenAI-compatible endpoints with the `openai` SDK; each is a row in `PROVIDERS`, so
+adding one is a line. Claude is reached through Anthropic's own SDK. The eval harness
+can run the same task on any of them.
 
 Routing follows who can detect the error. German the learner learns *from* goes to
 the strongest configured remote model first, because a beginner cannot audit it;

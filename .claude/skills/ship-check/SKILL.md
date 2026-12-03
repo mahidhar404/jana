@@ -10,13 +10,16 @@ allowed-tools: Bash, Read, Grep
 The purpose is to make "done" mean something. Run every step, report what actually
 happened, and **never summarise a failure as a success**.
 
-## 1. The suite
+## 1. The checks
 
 ```bash
-uv run python -m unittest discover -s backend/tests -t . 2>&1 | tail -20
+npm run check 2>&1 | tail -30
 ```
 
-All green or it is not done. If a test fails, read the assertion before touching code —
+ruff, pyright, pytest with 80% coverage, then tsc and the Vite build. The pre-commit
+hook runs the same command, so a commit that passes it has passed this step.
+
+All green or it is not done. Never lower a threshold or add an exclusion to get there. If a test fails, read the assertion before touching code —
 in this repo the test has been right more often than the code, and at least once the
 reverse. Decide with evidence.
 
@@ -41,16 +44,22 @@ A guard that silently stopped matching is worse than no guard, because it is tru
 
 ## 4. The frontend is actually built
 
-If anything under `web/src/` changed:
+Step 1 builds it. If you ran only `check:python` and anything under `web/src/` changed:
 
 ```bash
-cd web && npm run build
+npm run check:web
 ```
 
 FastAPI serves the built bundle. An unbuilt change is invisible in the browser and
 has repeatedly produced "it doesn't work" for code that was correct.
 
-## 5. It runs
+## 5. The evals, if the model's work changed
+
+A change to an instruction, a schema, a model or the correction task runs
+`uv run -m evals run --model ollama --k 5`, then `uv run -m evals gate <run.json>`.
+Read the report, not just the pass rate.
+
+## 6. It runs
 
 Start the server and request a real endpoint. `curl -s -o /dev/null -w "%{http_code}"`
 against `/` and one API route. A 200 from the index proves the bundle is served; a 200
@@ -59,7 +68,7 @@ from an API route proves the backend imported.
 For a UI change, **look at it** — take a screenshot through the browser tools. "The code
 looks right" is not verification for anything visual.
 
-## 6. Report
+## 7. Report
 
 State plainly:
 

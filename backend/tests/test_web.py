@@ -10,8 +10,26 @@ from pathlib import Path
 from fastapi.testclient import TestClient
 
 from backend.db import connect, init_db
-from backend.ingest.html_gloss import find_files, load, parse
+from backend.ingest.html_gloss import load
 from backend.web import app
+
+# A handful of A1 words, inline so the tests run without the purchased corpus.
+GLOSSARY = [
+    ("Tisch", "noun", "der", "table"),
+    ("Lampe", "noun", "die", "lamp"),
+    ("Buch", "noun", "das", "book"),
+    ("Stuhl", "noun", "der", "chair"),
+    ("Tür", "noun", "die", "door"),
+    ("Fenster", "noun", "das", "window"),
+    ("Hund", "noun", "der", "dog"),
+    ("Katze", "noun", "die", "cat"),
+    ("Haus", "noun", "das", "house"),
+    ("wohnen", "verb", None, "to live"),
+    ("arbeiten", "verb", None, "to work"),
+    ("kaufen", "verb", None, "to buy"),
+    ("groß", "other", None, "big"),
+    ("klein", "other", None, "small"),
+]
 
 
 class TestApi(unittest.TestCase):
@@ -23,10 +41,11 @@ class TestApi(unittest.TestCase):
 
         conn = connect()
         init_db(conn)
-        rows = []
-        for path in find_files():
-            rows.extend(parse(path))
-        load(conn, rows)
+        rows = [
+            {"lemma": lemma, "pos": pos, "gender": gender, "sense_gloss_en": en, "source": "test"}
+            for lemma, pos, gender, en in GLOSSARY
+        ]
+        load(conn, rows, cefr="A1")
         conn.close()
 
         self.client = TestClient(app)

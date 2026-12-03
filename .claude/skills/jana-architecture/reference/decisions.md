@@ -1,7 +1,8 @@
 # Standing decisions
 
 Each records what was decided, why, and what it costs. Reversing one is allowed;
-reversing it without engaging the cost is not.
+reversing it without engaging the cost is not. The decisions about the stack and the
+agent layer are in `docs/DECISIONS.md`; these are the ones about the learner model.
 
 ## The syllabus is the spec, not a frequency list
 

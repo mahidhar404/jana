@@ -18,6 +18,8 @@ from dataclasses import dataclass
 
 UMLAUT_FOLD = str.maketrans({"ä": "a", "ö": "o", "ü": "u", "ß": "s"})
 ARTICLES = ("der", "die", "das")
+# A separable verb's principal part is a verb and its prefix: "bog ab".
+SEPARABLE_WORDS = 2
 
 
 @dataclass(frozen=True)
@@ -105,8 +107,9 @@ def grade_conjugation(response: str, reference: str) -> Verdict:
         return Verdict(False, reference, "no answer")
     if got == want:
         return Verdict(True, reference)
-    # A separable verb typed prefix-first: 'ab bog' for 'bog ab'.
-    if got.split()[::-1] == want.split():
+    # A separable verb typed prefix-first: 'ab bog' for 'bog ab'. Only two words: a
+    # reversed sentence is a wrong sentence.
+    if len(want.split()) == SEPARABLE_WORDS and got.split()[::-1] == want.split():
         return Verdict(True, reference, "word order")
     if _fold(got) == _fold(want):
         return Verdict(True, reference, f"umlauts: {reference}")

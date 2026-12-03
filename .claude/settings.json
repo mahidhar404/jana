@@ -2,7 +2,9 @@
   "$schema": "https://json.schemastore.org/claude-code-settings.json",
   "permissions": {
     "allow": [
-      "Bash(uv run python -m unittest:*)",
+      "Bash(uv run pytest:*)",
+      "Bash(uv run -m evals check:*)",
+      "Bash(npm run check:*)",
       "Bash(uv run python -m backend:*)",
       "Bash(uv run uvicorn:*)",
       "Bash(npm run build:*)",

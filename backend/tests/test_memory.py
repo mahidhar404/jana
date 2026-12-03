@@ -1,5 +1,5 @@
 """Semantic memory on a fake embedder: exact cosine ranking, idempotent indexing,
-and an unreachable embedder that indexes nothing rather than inventing vectors."""
+and an unreachable embedder that is reported rather than mistaken for "no hits"."""
 
 from __future__ import annotations
 
@@ -8,9 +8,11 @@ from collections.abc import Iterator
 
 import numpy as np
 import pytest
+from fastapi.testclient import TestClient
 
-from backend import memory
+from backend import audio, memory
 from backend.db import connect, init_db
+from backend.web import app
 
 # Each text embeds to a fixed axis, so the nearest neighbour is known in advance.
 AXES = {"dog": 0, "flat": 1, "train": 2}
@@ -65,8 +67,34 @@ def test_an_empty_index_finds_nothing(conn) -> None:
     assert memory.search(conn, "dog") == []
 
 
-def test_an_unreachable_embedder_indexes_nothing(conn, monkeypatch) -> None:
+def test_an_unreachable_embedder_is_reported_not_mistaken_for_no_hits(conn, monkeypatch) -> None:
     monkeypatch.setattr(memory, "embed", lambda texts: None)
-    assert memory.index(conn, kinds=("item",)) == {"item": 0}
-    assert memory.search(conn, "dog") == []
+    with pytest.raises(memory.EmbedderUnavailable):
+        memory.index(conn, kinds=("item",))
+    with pytest.raises(memory.EmbedderUnavailable):
+        memory.search(conn, "dog")
+    assert memory.stats(conn)["by_kind"] == {}
     assert memory.stats(conn)["available"] is False
+
+
+def test_recall_says_when_it_cannot_search(monkeypatch) -> None:
+    monkeypatch.setattr(memory, "embed", lambda texts: None)
+    response = TestClient(app).get("/api/recall", params={"q": "dog"})
+    assert response.status_code == 503
+    assert "not reachable" in response.json()["detail"]
+
+
+def test_without_an_embedder_a_sentence_falls_back_to_synthesis(conn, monkeypatch) -> None:
+    monkeypatch.setattr(memory, "embed", lambda texts: None)
+    assert audio.find_clip(conn, "Der Hund schläft.") is None
+
+
+def test_a_clip_cut_while_the_embedder_was_down_is_indexed_later(conn) -> None:
+    conn.execute(
+        """INSERT INTO clip (source, start_s, end_s, text, path, created_at)
+           VALUES ('course', 0, 2, 'Mein Hund schläft.', 'c.mp3', '')"""
+    )
+    conn.commit()
+    assert memory.index(conn)["clip"] == 1
+    (hit,) = memory.search(conn, "Mein Hund schläft.", kinds=("clip",))
+    assert hit.text == "Mein Hund schläft."

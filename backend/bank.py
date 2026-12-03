@@ -156,6 +156,7 @@ def _revive(row: sqlite3.Row) -> dict[str, Any]:
         "provenance": row["generated_by"],
         "validated": bool(row["validated"]),
         "day": row["day_number"],
+        "grammar_point_id": row["grammar_point_id"],
         "from_bank": True,
     }
 

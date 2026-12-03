@@ -1,11 +1,12 @@
 """Schema and connection handling.
 
-Two invariants this module exists to protect (arch doc D2):
+Two invariants this module exists to protect (D2 in docs/DECISIONS.md):
 
 1. `event` is append-only. Triggers below make UPDATE/DELETE raise, so the
    source of truth cannot be corrupted by a stray query.
-2. `item_state` and `confusion_edge` are *derived*. They may be dropped and
-   rebuilt from `event` alone at any time. Only backend/project.py writes them.
+2. `item_state`, `grammar_state` and `confusion_edge` are *derived*. They may be
+   dropped and rebuilt from `event` alone at any time. Only backend/project.py
+   writes them.
 """
 
 from __future__ import annotations

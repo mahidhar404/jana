@@ -41,9 +41,16 @@ from backend.db import connect, init_db
 EMBED_DIM = 768
 BATCH = 32
 
-# Kinds of thing worth remembering. Each row points back at its source table, so
-# a hit can always be traced to the conversation or item it came from.
+# Kinds of thing searched by meaning by default. Each row points back at its source
+# table, so a hit can always be traced to the conversation or item it came from.
 KINDS = ("item", "story_turn", "sentence")
+
+
+class EmbedderUnavailable(RuntimeError):
+    """The embedding model cannot be reached, so nothing can be searched by meaning."""
+
+    def __init__(self) -> None:
+        super().__init__(f"{EMBED_MODEL} is not reachable; start Ollama and pull it")
 
 
 @dataclass(frozen=True)
@@ -65,6 +72,9 @@ SOURCES = {
                WHERE sense_gloss_en NOT LIKE '[%'""",
     "story_turn": "SELECT id, de || ' — ' || coalesce(en, '') FROM story_turn",
     "sentence": "SELECT id, de FROM sentence",
+    # Searched only by audio.find_clip. A clip cut while the embedder was down is found
+    # here and embedded on the next `memory index`.
+    "clip": "SELECT id, text FROM clip",
 }
 
 
@@ -84,9 +94,10 @@ def _pending(conn: sqlite3.Connection, kind: str) -> list[tuple[int, str]]:
 
 
 def index(
-    conn: sqlite3.Connection, kinds: Iterable[str] = KINDS, progress: bool = False
+    conn: sqlite3.Connection, kinds: Iterable[str] = tuple(SOURCES), progress: bool = False
 ) -> dict[str, int]:
-    """Embed everything not yet embedded. Safe to run repeatedly."""
+    """Embed everything not yet embedded. Safe to run repeatedly, and resumes where an
+    earlier run stopped."""
     written: dict[str, int] = {}
     for kind in kinds:
         todo = _pending(conn, kind)
@@ -95,7 +106,7 @@ def index(
             chunk = todo[start : start + BATCH]
             vectors = embed([text for _, text in chunk])
             if vectors is None:
-                break
+                raise EmbedderUnavailable
             _store(conn, kind, zip(chunk, vectors, strict=True))
             count += len(chunk)
             if progress:
@@ -117,6 +128,11 @@ def remember(
         return False
     _store(conn, kind, [((ref_id, text), vectors[0])])
     return True
+
+
+def forget(conn: sqlite3.Connection, kind: str, ref_id: int) -> None:
+    """Drop a row's embedding when the row itself is removed."""
+    conn.execute("DELETE FROM embedding WHERE kind = ? AND ref_id = ?", (kind, ref_id))
 
 
 def _store(
@@ -154,8 +170,8 @@ def search(
 ) -> list[Hit]:
     """Nearest neighbours by meaning. Exact, not approximate — the corpus is small."""
     vectors = embed([query])
-    if not vectors:
-        return []
+    if vectors is None:
+        raise EmbedderUnavailable
     matrix, rows = _matrix(conn, kinds)
     if not len(rows):
         return []

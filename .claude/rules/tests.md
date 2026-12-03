@@ -1,17 +1,26 @@
 ---
 paths:
-  - "tests/**"
+  - "**/tests/**"
+  - "conftest.py"
 ---
 
 # Tests in this project
 
-Run with `uv run python -m unittest discover -s backend/tests -t .`. Plain stdlib `unittest`, no
-pytest — do not introduce a second framework for one file's convenience.
+`uv run pytest path/to/test_file.py --no-cov` while working; `npm run check` before a
+commit, which holds coverage at 80% with nothing excluded. Some older files use
+`unittest.TestCase` classes; pytest runs them, and new tests are plain pytest functions
+with fixtures.
 
 ## Isolation
 
-Tests set `JANA_DB` to a temporary path. A test that touches the real `data/jana.db`
-corrupts a real learning history, and that history is not reproducible.
+- Tests set `JANA_DB` to a temporary path or use `:memory:`. A test that touches the
+  real `data/jana.db` corrupts a real learning history, and that history is not
+  reproducible.
+- Tests never call a model or an embedder. `conftest.py` puts the stub model behind
+  `agent_service` and turns the embedder off; a test that needs a model's answer gives
+  the stub that answer.
+- Tests never read the corpus or `.env`. A test that needs course material writes the
+  few rows it needs inline.
 
 ## What is worth testing here
 
@@ -21,7 +30,8 @@ Prefer tests that assert an **invariant** over tests that assert an output:
   test that protects the whole architecture.
 - `UPDATE event` raises.
 - No answer key appears in any browser payload.
-- `domain` modules import nothing from `web` or `session`.
+- `agent/` imports nothing from `backend/`; the pure modules import nothing from `web`
+  or `session`.
 
 These catch a class of bug. A test asserting one exercise's exact wording catches a
 typo and then breaks on every legitimate content change.

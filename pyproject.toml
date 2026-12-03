@@ -1,8 +1,8 @@
 [project]
 name = "jana"
 version = "0.1.0"
-description = "German instructor targeting Goethe-Zertifikat B1, 2027-01-07"
-requires-python = ">=3.12"
+description = "A German instructor for the Goethe-Zertifikat B1, with its AI measured"
+requires-python = ">=3.13"
 dependencies = [
     "anthropic>=2.16.0",
     "fastapi>=0.141.1",

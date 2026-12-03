@@ -66,13 +66,13 @@ def test_generated_german_reaches_the_story_with_its_provenance(conn, stub_model
     assert day.turns[0].provenance == "stub"
 
 
-def test_a_grader_failure_is_reported_not_scored(stub_model: StubModel) -> None:
-    result = modules.grade_schreiben("Ich bin müde.", 1)
+def test_a_grader_failure_is_reported_not_scored(conn, stub_model: StubModel) -> None:
+    result = modules.grade_schreiben(conn, "Ich bin müde.", 1)
     assert "grading unavailable" in result["error"]
     assert "total" not in result
 
 
-def test_a_grade_is_totalled_from_the_four_criteria(stub_model: StubModel) -> None:
+def test_a_grade_is_totalled_from_the_four_criteria(conn, stub_model: StubModel) -> None:
     stub_model.replies.append(
         {
             "erfuellung": 4,
@@ -84,7 +84,7 @@ def test_a_grade_is_totalled_from_the_four_criteria(stub_model: StubModel) -> No
             "better_version": "Ich bin müde.",
         }
     )
-    result = modules.grade_schreiben("Ich bin müde.", 1)
+    result = modules.grade_schreiben(conn, "Ich bin müde.", 1)
     assert (result["total"], result["max"]) == (12, 20)
 
 

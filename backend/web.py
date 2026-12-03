@@ -1,7 +1,8 @@
 """HTTP adapter.
 
-This module contains no teaching logic. It translates JSON into calls on
-backend/core.py and back, which is the whole reason the core was extracted.
+This module translates JSON into calls on the backend modules and back. What it
+decides itself is kept small: which module answers a route, and the few one-line
+comparisons of an answer the learner picked from options.
 
 Two things here are not incidental:
 
@@ -9,8 +10,9 @@ Two things here are not incidental:
 expected answer in the same process as the learner; a browser cannot. The
 question sent to the client carries options (for multiple choice, where the
 answer is one of four and revealing the set reveals nothing) but never the
-`answer` field for a typed task. Grading stays server-side. This is the ordinary
-rule that any client is untrusted, arriving the moment the UI moved.
+`answer` field for a typed task: not a session question, a grammar drill or a
+dictation of a recording. Grading stays server-side. This is the ordinary rule
+that any client is untrusted, arriving the moment the UI moved.
 
 *Every response carries the next question.* One round trip per answer instead of
 two. The interactive budget is p99 < 200 ms end to end, and a second round trip
@@ -97,11 +99,9 @@ class StorySay(BaseModel):
 
 
 class GrammarAnswer(BaseModel):
-    point_id: int
-    shape: str
+    exercise_id: int
+    shape: grammar.Shape
     response: str
-    answer: str
-    exercise_id: int | None = None
     session_id: int | None = None
 
 
@@ -135,6 +135,11 @@ class ModuleAnswer(BaseModel):
     prompt: str = ""
     session_id: int | None = None
     teil: int | None = None
+
+
+class Dictation(BaseModel):
+    clip_id: int
+    response: str
 
 
 class Override(BaseModel):
@@ -347,9 +352,9 @@ def schreiben(conn: Db, teil: int | None = None, day: int | None = None) -> dict
 
 
 @app.post("/api/schreiben/grade")
-def schreiben_grade(payload: ModuleAnswer) -> dict[str, Any]:
+def schreiben_grade(conn: Db, payload: ModuleAnswer) -> dict[str, Any]:
     teil = payload.teil if payload.teil is not None else 1
-    return modules.grade_schreiben(payload.response, teil=teil)
+    return modules.grade_schreiben(conn, payload.response, teil=teil)
 
 
 # ------------------------------------------------------------------ Sprechen
@@ -361,9 +366,9 @@ def sprechen(conn: Db, teil: int | None = None, day: int | None = None) -> dict[
 
 
 @app.post("/api/sprechen/grade")
-def sprechen_grade(payload: ModuleAnswer) -> dict[str, Any]:
+def sprechen_grade(conn: Db, payload: ModuleAnswer) -> dict[str, Any]:
     teil = payload.teil if payload.teil is not None else 3
-    return modules.grade_sprechen(payload.response, payload.prompt, teil=teil)
+    return modules.grade_sprechen(conn, payload.response, payload.prompt, teil=teil)
 
 
 # ------------------------------------------------- dictionary and explanation
@@ -577,6 +582,7 @@ def hoeren_real(conn: Db) -> dict[str, Any]:
     if clip is None:
         raise HTTPException(404, "no clips indexed — run backend.ingest.clips")
     exam = clip["source"].startswith("pruefungstraining")
+    # The transcript is the answer, so it stays here until the learner has written.
     return {
         "modul": "hoeren",
         "teil": 0,
@@ -584,7 +590,7 @@ def hoeren_real(conn: Db) -> dict[str, Any]:
         "instruction_en": "Listen and write down what you hear.",
         "body": {
             "url": f"/clips/{Path(clip['path']).name}",
-            "text": clip["text"],
+            "clip_id": clip["clip_id"],
             "seconds": clip["seconds"],
             "origin": "Goethe-Prüfungsmaterial" if exam else clip["source"],
             "is_exam_audio": exam,
@@ -592,6 +598,15 @@ def hoeren_real(conn: Db) -> dict[str, Any]:
         "provenance": "recording",
         "validated": True,
     }
+
+
+@app.post("/api/hoeren/real/answer")
+def hoeren_real_answer(conn: Db, payload: Dictation) -> dict[str, Any]:
+    """Mark a dictation against the recording's transcript."""
+    text = audio.clip_text(conn, payload.clip_id)
+    if text is None:
+        raise HTTPException(404, "no such clip")
+    return modules.grade_hoeren(payload.response, text)
 
 
 @app.get("/api/audio/stats")
@@ -603,14 +618,6 @@ def audio_stats(conn: Db) -> dict[str, Any]:
 def bank_stats(conn: Db) -> dict[str, Any]:
     """What the exercise bank holds, per slot. Nothing generated is discarded."""
     return bank.stats(conn)
-
-
-@app.get("/api/exercise/{exercise_id}")
-def exercise(conn: Db, exercise_id: int) -> dict[str, Any]:
-    found = bank.get(conn, exercise_id)
-    if found is None:
-        raise HTTPException(404, "no such exercise")
-    return found
 
 
 @app.get("/api/grammar/next")
@@ -636,23 +643,27 @@ def grammar_point(conn: Db, point_id: int, day: int | None = None) -> dict[str, 
 @app.post("/api/grammar/answer")
 def grammar_answer(conn: Db, payload: GrammarAnswer) -> dict[str, Any]:
     """Mark one grammar answer and schedule the point on the same curve as a word."""
-    result = grammar.check(payload.shape, payload.response, payload.answer)
+    marking = grammar.mark(conn, payload.exercise_id, payload.shape, payload.response)
+    if marking is None:
+        raise HTTPException(404, "no such grammar drill")
     grammar.record(
         conn,
         grammar.GrammarAttempt(
-            payload.point_id,
+            marking.point_id,
             payload.shape,
-            result["correct"],
+            marking.correct,
+            payload.response,
             payload.session_id or ensure_session(conn),
             payload.exercise_id,
         ),
     )
     rebuild(conn)
     state = conn.execute(
-        "SELECT due_at, stability, reps FROM grammar_state WHERE point_id = ?", (payload.point_id,)
+        "SELECT due_at, stability, reps FROM grammar_state WHERE point_id = ?",
+        (marking.point_id,),
     ).fetchone()
     return {
-        **result,
+        **asdict(marking),
         "due_at": state["due_at"] if state else None,
         "reps": state["reps"] if state else 0,
         "stability_days": round(state["stability"], 1) if state and state["stability"] else None,
@@ -748,7 +759,10 @@ def flashcards(conn: Db, day: int | None = None, limit: int = 20) -> dict[str, A
 @app.get("/api/recall")
 def recall(conn: Db, q: str, limit: int = 8) -> dict[str, Any]:
     """Search everything by meaning — vocabulary and past conversations alike."""
-    hits = memory.search(conn, q, limit=limit)
+    try:
+        hits = memory.search(conn, q, limit=limit)
+    except memory.EmbedderUnavailable as error:
+        raise HTTPException(503, str(error)) from error
     return {"query": q, "hits": [h.__dict__ for h in hits]}
 
 

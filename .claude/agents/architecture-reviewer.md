@@ -24,14 +24,14 @@ the replay property silently, and the loss is only discovered when it is needed.
 
 **3. No model call in scheduling or deterministic grading.** The learner cannot detect
 an error there. Check `core`, `fsrs`, `scheduler`, `grader`, `lexicon` for any import
-that reaches `llm`.
+that reaches `agent_service` or `agent`.
 
 **4. Pure modules perform no I/O.** Those same five must not import `web`, `session`,
 or touch the filesystem. This is why two front ends exist on one engine.
 
 **5. No German reaches a learner unvalidated.** Any new generation path must route
-through `modules._generate_validated()`. A direct `llm.authored()` call that renders to
-the UI is a defect.
+through `generation.generate()`. A direct `agent_service` call whose German renders to
+the UI without `lexicon.check` is a defect.
 
 **6. The browser never receives an answer key.** Check new routes and payload shapes.
 
@@ -42,7 +42,7 @@ the UI is a defect.
   swallowed error. The two deliberate exceptions in `audio.py` are commented; anything
   new should meet that bar or fail loudly.
 - **New English scaffolding keys** in a generated shape that are missing from
-  `modules.STRUCTURAL_KEYS` — this silently forces template fallback on every call.
+  `agent.structured.STRUCTURAL_KEYS` — this silently forces template fallback on every call.
 - **Route functions named after modules**, which shadow the import.
 - **A new event kind with no projector test.**
 

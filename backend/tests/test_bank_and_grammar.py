@@ -110,7 +110,7 @@ class TestGrammarScheduling(unittest.TestCase):
         assert "Nominativ" in locked
         for _ in range(3):
             grammar.record(
-                self.conn, grammar.GrammarAttempt(points["Artikel und Genus"], "cloze", True)
+                self.conn, grammar.GrammarAttempt(points["Artikel und Genus"], "cloze", True, "der")
             )
         rebuild(self.conn)
         still_locked = {p["name"] for p in grammar.progress(self.conn) if p["locked"]}
@@ -128,7 +128,9 @@ class TestGrammarScheduling(unittest.TestCase):
     def test_grammar_attempts_do_not_pollute_item_state(self) -> None:
         """Grammar attempts share the `attempt` kind but carry no item_id."""
         points = {p["name"]: p["id"] for p in grammar.progress(self.conn)}
-        grammar.record(self.conn, grammar.GrammarAttempt(points["Modalverben"], "cloze", True))
+        grammar.record(
+            self.conn, grammar.GrammarAttempt(points["Modalverben"], "cloze", True, "kann")
+        )
         rebuild(self.conn)
         assert self.conn.execute("SELECT count(*) FROM item_state").fetchone()[0] == 0
         assert self.conn.execute("SELECT count(*) FROM grammar_state").fetchone()[0] == 1

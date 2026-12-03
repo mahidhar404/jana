@@ -45,6 +45,6 @@ than silent.
 ## Module boundaries
 
 `core.py`, `fsrs.py`, `scheduler.py`, `grader.py` and `lexicon.py` are the reason two
-front ends exist. They perform **no I/O** and must not import `web`, `session`, or any
-HTTP or filesystem module. A model call in any of them is a defect regardless of how
-well it works.
+front ends exist. They make **no network call** and must not import `web`, `session`,
+`agent_service` or any HTTP module; reading SQLite is allowed. A model call in any of
+them is a defect regardless of how well it works.

@@ -23,7 +23,15 @@ from agent.schemas import (
     SprechenGrade,
     TutorTurn,
 )
-from agent.structured import Answer, Checker, Prompt, ask, ask_german, german_strings
+from agent.structured import (
+    STRUCTURAL_KEYS,
+    Answer,
+    Checker,
+    Prompt,
+    ask,
+    ask_german,
+    german_strings,
+)
 
 SCHREIBEN_FOCUS = {
     2: "For Teil 2, check that he states his opinion clearly and argues for it.",
@@ -98,29 +106,46 @@ def tutor_turn(
 ) -> Answer[TutorTurn]:
     system = instructions.load("tutor").render(targets=targets)
     prompt = Prompt(system, conversation, temperature=0.7, max_tokens=600)
-    return ask_german(client, prompt, TutorTurn, check, _spoken)
+    return ask_german(client, prompt, TutorTurn, check, _tutor_german)
 
 
-def grade_schreiben(client: ModelClient, text: str, teil: int) -> Answer[SchreibenGrade]:
+def grade_schreiben(
+    client: ModelClient, check: Checker, text: str, teil: int
+) -> Answer[SchreibenGrade]:
     system = instructions.load("schreiben").render(teil_focus=SCHREIBEN_FOCUS.get(teil, ""))
     prompt = Prompt(system, f"The student wrote:\n\n{text}", max_tokens=900)
-    return ask(client, prompt, SchreibenGrade)
+    return ask_german(client, prompt, SchreibenGrade, check, _rewritten_german)
 
 
 def grade_sprechen(
-    client: ModelClient, transcript: str, prompt: str, teil: int
+    client: ModelClient, check: Checker, transcript: str, prompt: str, teil: int
 ) -> Answer[SprechenGrade]:
     system = instructions.load("sprechen").render(teil_focus=SPRECHEN_FOCUS.get(teil, ""))
     asked = Prompt(system, f"Question: {prompt}\n\nHe said: {transcript}", max_tokens=600)
-    return ask(client, asked, SprechenGrade)
+    return ask_german(client, asked, SprechenGrade, check, lambda grade: [grade.model_answer])
 
 
 def write_exercise(
-    client: ModelClient, check: Checker, instruction: str, contract: str
+    client: ModelClient,
+    check: Checker,
+    instruction: str,
+    contract: str,
+    german_keys: frozenset[str] = frozenset(),
 ) -> Answer[JsonObject]:
-    """An exam exercise whose shape the backend's exercise spec describes."""
+    """An exam exercise whose shape the backend's exercise spec describes.
+
+    `german_keys` names keys that are usually structure but are German in this shape,
+    such as a grammar drill's `answer`, which is a sentence the learner is shown.
+    """
     prompt = Prompt(f"{instruction}\n\n{contract}", "Produce it now.", 0.6, max_tokens=900)
-    return ask_german(client, prompt, JsonObject, check, _german_of)
+    structural = STRUCTURAL_KEYS - german_keys
+    return ask_german(
+        client,
+        prompt,
+        JsonObject,
+        check,
+        lambda output: german_strings(output.as_dict(), structural),
+    )
 
 
 def label_words(
@@ -131,10 +156,16 @@ def label_words(
     return ask(client, prompt, JsonObject)
 
 
-def _german_of(output: JsonObject) -> list[str]:
-    return german_strings(output.as_dict())
-
-
-def _spoken(output: NpcLine | LearnerLine | TutorTurn) -> list[str]:
+def _spoken(output: NpcLine | LearnerLine) -> list[str]:
     """Only the spoken line is German; the rest of a turn is English for the learner."""
     return [output.de]
+
+
+def _tutor_german(output: TutorTurn) -> list[str]:
+    """The tutor's line, and the replies the learner is offered to say back."""
+    return [output.de, *output.quick_replies]
+
+
+def _rewritten_german(output: SchreibenGrade) -> list[str]:
+    """The German the grader writes for him to learn from; what he wrote is his own."""
+    return [output.better_version, *(fix.should_be for fix in output.corrections)]

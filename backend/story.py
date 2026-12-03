@@ -485,15 +485,18 @@ def _check_learner(conn: sqlite3.Connection, german: str) -> Turn:
     note = " · ".join(
         f"{e['span']} → {e['correction']} ({e['rule_id']})" for e in result["errors"][:2]
     )
+    corrected = result["corrected_sentence"] or german
     return Turn(
         "learner",
-        result["corrected_sentence"] or german,
+        corrected,
         "",
         correction=note,
         learner_input=german,
         input_lang="de",
         provenance=result["provenance"],
-        validated=True,
+        # The correction model writes this sentence, so it passes the same check as
+        # every other generated line before it counts as German he can learn from.
+        validated=lexicon.check(corrected, lexicon.build(conn)).ok,
     )
 
 
@@ -578,6 +581,9 @@ def _log_production(
     lex = lexicon.build(conn)
     used = detect_targets(turn.de, targets, lex)
     rung = 3 if turn.input_lang == "de" else 2
+    # German he wrote with errors is a miss. A line he wrote in English and read back
+    # is not: what the renderer adds to `correction` then is a tip, not an error.
+    correct = turn.input_lang != "de" or not turn.correction
     for row in targets:
         if row["lemma"] not in used:
             continue
@@ -592,8 +598,8 @@ def _log_production(
                 "task_type": f"story_{turn.input_lang or 'en'}",
                 "exercise_id": None,
                 "response": turn.de[:200],
-                "correct": not turn.correction,
-                "grade": events.GOOD,
+                "correct": correct,
+                "grade": events.GOOD if correct else events.AGAIN,
                 "latency_ms": None,
             },
         )

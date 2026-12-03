@@ -8,9 +8,9 @@
  */
 
 import type {
-  AppState, AudioStats, Clip, Codex, DayDetail, Flashcard, GrammarPoint,
-  GrammarResult, GrammarTask, Grade, Health, Journey, Modul, SchreibenScore,
-  SchreibenTask, SpeakResult, SprechenTask, Stats, Story, TeilEnvelope, Word,
+  AppState, AudioStats, Clip, Codex, DayDetail, DictationResult, Flashcard, GrammarPoint,
+  GrammarExplanation, GrammarResult, GrammarShape, GrammarTask, Grade, Health, LiteralWord, Journey, Modul, SchreibenScore,
+  RealDictation, SchreibenTask, SpeakResult, SprechenTask, Stats, Story, TeilEnvelope, Word,
 } from "./types";
 
 export class ApiError extends Error {
@@ -77,11 +77,10 @@ export const api = {
   glossary: () => get<{ glosses: Record<string, string> }>("/api/glossary"),
   lookupBatch: (words: string[]) =>
     post<{ glosses: Record<string, string> }>("/api/lookup/batch", { words }),
-  literal: (text: string) => post<{ parts: { de: string; en: string }[] }>(
-    "/api/literal", { text }),
+  literal: (text: string) => post<{ words: LiteralWord[] }>("/api/literal", { text }),
   /** Explain a German sentence's grammar. Distinct from `grammarCurriculum` —
    *  conflating these two is the bug this port fixes. */
-  explainGrammar: (text: string) => post<{ notes: string[] }>("/api/grammar", { text }),
+  explainGrammar: (text: string) => post<GrammarExplanation>("/api/grammar", { text }),
 
   // ----------------------------------------------------------------- grammar
   grammarCurriculum: async (level?: string) => {
@@ -96,10 +95,8 @@ export const api = {
   grammarNext: (day?: number) => get<GrammarTask>(`/api/grammar/next${qs({ day })}`),
   grammarPoint: (id: number, day?: number) =>
     get<GrammarTask>(`/api/grammar/point/${id}${qs({ day })}`),
-  grammarAnswer: (payload: {
-    point_id: number; shape: string; response: string;
-    answer?: string; exercise_id?: number | null;
-  }) => post<GrammarResult>("/api/grammar/answer", payload),
+  grammarAnswer: (payload: { exercise_id: number; shape: GrammarShape; response: string }) =>
+    post<GrammarResult>("/api/grammar/answer", payload),
 
   // -------------------------------------------------------------------- exam
   teil: <T>(modul: Modul, teil: number, day?: number) =>
@@ -127,7 +124,9 @@ export const api = {
     return r.clip;
   },
   audioStats: () => get<AudioStats>("/api/audio/stats"),
-  hoerenReal: () => get<Clip>("/api/hoeren/real"),
+  hoerenReal: () => get<RealDictation>("/api/hoeren/real"),
+  hoerenRealAnswer: (clip_id: number, response: string) =>
+    post<DictationResult>("/api/hoeren/real/answer", { clip_id, response }),
 
   // ----------------------------------------------------------------- journey
   journey: () => get<Journey>("/api/journey"),

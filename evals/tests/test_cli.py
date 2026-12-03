@@ -39,6 +39,23 @@ def run_once(workspace: Path, monkeypatch: pytest.MonkeyPatch, replies: list) ->
     return written
 
 
+def committed(run: Path, dirty: bool = False) -> None:
+    """Mark a run as measured on a clean or a dirty tree, whatever the real tree is."""
+    record = json.loads(run.read_text())
+    record["meta"]["commit"]["dirty"] = dirty
+    run.write_text(json.dumps(record))
+
+
+def test_a_run_on_uncommitted_code_cannot_become_the_baseline(
+    workspace: Path, monkeypatch, capsys
+) -> None:
+    run = run_once(workspace, monkeypatch, [right_fix(), no_error(CLEAN["input"])])
+    committed(run, dirty=True)
+    assert invoke(monkeypatch, "baseline", str(run)) == 1
+    assert "refused" in capsys.readouterr().out
+    assert not (workspace / "baselines").exists()
+
+
 def test_check_reports_every_case_file(workspace: Path, monkeypatch, capsys) -> None:
     assert invoke(monkeypatch, "check") == 0
     assert "cases.jsonl: 2 cases, 2 verified" in capsys.readouterr().out
@@ -65,6 +82,7 @@ def test_the_gate_passes_a_run_against_itself_and_fails_a_regression(
     workspace: Path, monkeypatch, capsys
 ) -> None:
     good = run_once(workspace, monkeypatch, [right_fix(), no_error(CLEAN["input"])])
+    committed(good)
     assert invoke(monkeypatch, "baseline", str(good)) == 0
     assert invoke(monkeypatch, "gate", str(good)) == 0
     good.unlink()

@@ -3,6 +3,7 @@ import { useApp } from "@/app/store";
 import { api } from "@/lib/api";
 import { copy } from "@/lib/copy";
 import { say, speak } from "@/lib/speech";
+import type { DictationResult, RealDictation } from "@/lib/types";
 import { GermanText } from "@/ui/GermanText";
 import { Loading } from "@/ui/Loading";
 import { bodyOf, Head, VoiceBadge, useTeil } from "./shared";
@@ -32,20 +33,20 @@ export function Listening({ day }: { day?: number }) {
 }
 
 function RealAudio({ onWord }: { onWord: (w: string) => void }) {
-  const [clip, setClip] = useState<Record<string, unknown> | null>(null);
+  const [clip, setClip] = useState<RealDictation | "failed" | null>(null);
   const [typed, setTyped] = useState("");
-  const [result, setResult] = useState<{ accuracy: number; missed: string[] } | null>(null);
+  const [result, setResult] = useState<DictationResult | null>(null);
+  const [checking, setChecking] = useState(false);
   const player = useRef<HTMLAudioElement>(null);
 
   const load = () => {
     setClip(null); setTyped(""); setResult(null);
-    api.hoerenReal().then((t) => setClip(t as unknown as Record<string, unknown>))
-      .catch(() => setClip({ error: true }));
+    api.hoerenReal().then(setClip).catch(() => setClip("failed"));
   };
   useEffect(load, []);
 
   if (!clip) return <Loading />;
-  if (clip.error) {
+  if (clip === "failed") {
     return (
       <div className="panel">
         <h2>{copy.status.failed}</h2>
@@ -53,21 +54,20 @@ function RealAudio({ onWord }: { onWord: (w: string) => void }) {
       </div>
     );
   }
-  const body = (clip.body ?? clip) as Record<string, unknown>;
-  const url = String(body.url ?? "");
-  const text = String(body.text ?? "");
-  const check = () => {
-    const said = typed.toLowerCase().replace(/[^\wäöüß\s]/g, " ").split(/\s+/).filter(Boolean);
-    const want = text.toLowerCase().replace(/[^\wäöüß\s]/g, " ").split(/\s+/).filter(Boolean);
-    const hit = want.filter((w) => said.includes(w));
-    setResult({ accuracy: want.length ? hit.length / want.length : 0,
-                missed: want.filter((w) => !said.includes(w)) });
+  const body = clip.body;
+  const check = async () => {
+    setChecking(true);
+    try {
+      setResult(await api.hoerenRealAnswer(body.clip_id, typed));
+    } finally {
+      setChecking(false);
+    }
   };
 
   return (
     <div className="panel">
       <p className={`anchor ${body.is_exam_audio ? "anchor--exam" : ""}`}>
-        {body.is_exam_audio ? copy.provenance.corpus : String(body.origin ?? "")}
+        {body.is_exam_audio ? copy.provenance.corpus : body.origin}
       </p>
       <p className="sub">{copy.exam.instructions}</p>
       <div className="listen">
@@ -81,16 +81,17 @@ function RealAudio({ onWord }: { onWord: (w: string) => void }) {
             void player.current.play();
           }
         }}>0.5×</button>
-        <span className="muted">{String(body.seconds ?? "")}s</span>
+        <span className="muted">{body.seconds}s</span>
         <VoiceBadge source="recording" />
-        <audio ref={player} src={url} preload="auto" />
+        <audio ref={player} src={body.url} preload="auto" />
       </div>
       <input className="field" value={typed} placeholder={copy.episode.placeholder}
              onChange={(e) => setTyped(e.target.value)}
-             onKeyDown={(e) => { if (e.key === "Enter") result ? load() : check(); }} />
+             onKeyDown={(e) => { if (e.key === "Enter") { if (result) load(); else void check(); } }} />
       <div className="row">
-        <button type="button" className="btn" onClick={result ? load : check}>
-          {result ? copy.exam.continue : copy.exam.check}
+        <button type="button" className="btn" disabled={checking}
+                onClick={() => { if (result) load(); else void check(); }}>
+          {checking ? <span className="spin" /> : result ? copy.exam.continue : copy.exam.check}
         </button>
       </div>
       {result ? (
@@ -99,7 +100,7 @@ function RealAudio({ onWord }: { onWord: (w: string) => void }) {
             {(result.accuracy * 100).toFixed(0)}%
             {result.missed.length ? ` · ${result.missed.join(", ")}` : ""}
           </p>
-          <GermanText text={text} onWord={onWord} />
+          <GermanText text={result.expected} onWord={onWord} />
         </div>
       ) : null}
     </div>

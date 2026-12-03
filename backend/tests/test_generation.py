@@ -59,7 +59,7 @@ class TestLexicon(unittest.TestCase):
     def test_inflected_forms_of_known_words_pass(self) -> None:
         """laufen -> läuft: German changes the stem, not only the ending."""
         for word in ("läuft", "geht", "gefahren", "telefoniert", "größer"):
-            assert lexicon._known(word, self.lex), word
+            assert lexicon.is_known(word, self.lex), word
 
     def test_out_of_syllabus_vocabulary_is_caught(self) -> None:
         report = lexicon.check(

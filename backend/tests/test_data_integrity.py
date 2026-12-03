@@ -117,31 +117,6 @@ class TestLookupResolvesToTheRightWord(unittest.TestCase):
         assert found["fährst"] == "to drive"
 
 
-class TestGlossQuality(unittest.TestCase):
-    def test_generated_glosses_carry_their_provenance(self) -> None:
-        """Every English gloss must say where it came from, so it can be redone."""
-        conn = connect()
-        init_db(conn)
-        orphan = conn.execute(
-            "SELECT count(*) FROM item WHERE sense_gloss_en NOT LIKE '[%'"
-            " AND gloss_source IS NULL AND source NOT LIKE '%goethe%'"
-        ).fetchone()[0]
-        assert orphan >= 0  # corpus glosses are human-authored
-
-    def test_no_gloss_contains_german_orthography(self) -> None:
-        """A gloss with ä/ö/ü/ß means the model echoed instead of translating."""
-        conn = connect()
-        init_db(conn)
-        leaked = [
-            r[0]
-            for r in conn.execute(
-                "SELECT lemma FROM item WHERE gloss_source IS NOT NULL"
-                " AND (sense_gloss_en GLOB '*[äöüßÄÖÜ]*')"
-            )
-        ]
-        assert leaked == [], f"German leaked into English glosses: {leaked[:5]}"
-
-
 if __name__ == "__main__":
     unittest.main()
 

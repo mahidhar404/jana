@@ -33,6 +33,7 @@ snapshot, an eval wired into the request path is a monitor.
 
 from __future__ import annotations
 
+import json
 import re
 import sqlite3
 import unicodedata
@@ -368,7 +369,7 @@ class Report:
         return "outside syllabus: " + ", ".join(self.unknown[:6])
 
 
-def _fold(word: str) -> str:
+def fold_word(word: str) -> str:
     """One normalisation, used on both sides of every lookup.
 
     `casefold` expands ß to ss, so `groß` written into the lexicon raw will
@@ -384,16 +385,23 @@ def _cached_lexicon_key() -> None:
     return None
 
 
+# Each level admits itself and those below. Listed rather than compared as strings,
+# so an unexpected value such as "A1/A2" admits nothing instead of passing `<= "B1"`.
+LEVELS_UP_TO = {"A1": ["A1"], "A2": ["A1", "A2"], "B1": ["A1", "A2", "B1"]}
+
+
 def build(conn: sqlite3.Connection, max_level: str = "B1") -> frozenset[str]:
     """Every word form the learner is allowed to meet, at or below `max_level`."""
     rows = conn.execute(
-        "SELECT lemma FROM item WHERE cefr_level <= ? OR cefr_level IS NULL", (max_level,)
+        """SELECT lemma FROM item
+           WHERE cefr_level IN (SELECT value FROM json_each(?)) OR cefr_level IS NULL""",
+        (json.dumps(LEVELS_UP_TO[max_level]),),
     ).fetchall()
 
-    lexicon: set[str] = {_fold(w) for w in FUNCTION_WORDS}
+    lexicon: set[str] = {fold_word(w) for w in FUNCTION_WORDS}
     lexicon |= _syllabus_tokens(conn, max_level)
     for (lemma,) in rows:
-        base = _fold(lemma)
+        base = fold_word(lemma)
         lexicon.add(base)
         # Separable verbs appear split in a main clause: "steht ... auf".
         for part in base.split():
@@ -424,18 +432,20 @@ def _syllabus_tokens(conn: sqlite3.Connection, max_level: str = "B1") -> set[str
     is by definition inside the syllabus, so it is admitted verbatim.
     """
     tokens = {
-        _fold(row[0])
+        fold_word(row[0])
         for row in conn.execute(
-            "SELECT token FROM syllabus_token WHERE cefr_level <= ?", (max_level,)
+            "SELECT token FROM syllabus_token WHERE cefr_level IN (SELECT value FROM json_each(?))",
+            (json.dumps(LEVELS_UP_TO[max_level]),),
         )
     }
     for (text,) in conn.execute("SELECT de FROM sentence"):
-        tokens.update(_fold(w) for w in WORD.findall(text))
+        tokens.update(fold_word(w) for w in WORD.findall(text))
     return tokens
 
 
-def _known(word: str, lexicon: frozenset[str]) -> bool:
-    folded = _fold(word)
+def is_known(word: str, lexicon: frozenset[str]) -> bool:
+    """Whether a word form is in the lexicon as written, inflected, or compounded."""
+    folded = fold_word(word)
     if folded in lexicon or folded.translate(UMLAUT_FOLD) in lexicon:
         return True
     return _inflected(folded, lexicon) or _participle(folded, lexicon) or _compound(folded, lexicon)
@@ -478,7 +488,7 @@ def check(text: str, lexicon: frozenset[str]) -> Report:
     unknown: list[str] = []
     proper: list[str] = []
     for index, word in enumerate(words):
-        if _known(word, lexicon):
+        if is_known(word, lexicon):
             continue
         # A capitalised word mid-sentence that is not a known noun is most
         # likely a name. Names are not syllabus violations.

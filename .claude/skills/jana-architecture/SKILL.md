@@ -25,11 +25,19 @@ Split by **who can detect the error**, not by cost:
 | Tier | Used for | Why |
 |---|---|---|
 | Plain code (~90%) | Scheduling, grading, matching | Deterministic, testable, instant. A model here adds only risk. |
-| Local Ollama | Drafts, low-stakes variation | Free, private, and its output is checked anyway |
-| Remote DeepSeek | Authored German, Schreiben grading | The learner cannot detect subtly wrong German; the stronger model plus validation is the only safe path |
+| Local Ollama | Corrections, labels, low-stakes variation | Free, private, measured by `evals/`, and its output is checked anyway |
+| Strongest remote | Authored German, Schreiben grading | The learner cannot detect subtly wrong German; the stronger model plus validation is the only safe path |
+
+The remote is the first of Anthropic, OpenRouter and DeepSeek whose key is in `.env`
+(`agent/models.py`), with Ollama as the fallback. Every call goes through
+`backend/agent_service.py`; `agent/` holds the clients, instructions and schemas and
+knows nothing of the backend.
 
 Corollary: **a model call in the scheduler or the deterministic grader is a defect**,
 however well it performs. The learner cannot check that work.
+
+The full set of decisions, with alternatives and when to revisit, is
+`docs/DECISIONS.md`; the rules that follow from them are `docs/CODE_STANDARDS.md`.
 
 ## Reference material
 

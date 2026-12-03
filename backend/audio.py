@@ -304,9 +304,11 @@ def find_clip(
     conn: sqlite3.Connection, sentence: str, threshold: float = CLIP_MATCH_THRESHOLD
 ) -> dict | None:
     """The recording of this sentence, if one exists. Not a similar one."""
+    # Without the embedder no recording can be matched, and the browser speaks the
+    # sentence instead: the same labelled fallback as a sentence with no recording.
     try:
         hits = memory.search(conn, sentence, kinds=("clip",), limit=1)
-    except Exception:
+    except memory.EmbedderUnavailable:
         return None
     if not hits or hits[0].score < threshold:
         return None
@@ -321,6 +323,12 @@ def find_clip(
         "score": hits[0].score,
         "seconds": round(row["end_s"] - row["start_s"], 1),
     }
+
+
+def clip_text(conn: sqlite3.Connection, clip_id: int) -> str | None:
+    """What is said in a clip: the answer to a dictation of it."""
+    row = conn.execute("SELECT text FROM clip WHERE id = ?", (clip_id,)).fetchone()
+    return row["text"] if row else None
 
 
 def random_clip(conn: sqlite3.Connection, max_seconds: float = 12.0) -> dict | None:
@@ -350,7 +358,7 @@ def prune(conn: sqlite3.Connection) -> int:
         if looks_german(row["text"]):
             continue
         Path(row["path"]).unlink(missing_ok=True)
-        conn.execute("DELETE FROM embedding WHERE kind='clip' AND ref_id = ?", (row["id"],))
+        memory.forget(conn, "clip", row["id"])
         conn.execute("DELETE FROM clip WHERE id = ?", (row["id"],))
         removed += 1
     conn.commit()

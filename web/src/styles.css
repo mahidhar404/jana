@@ -507,6 +507,8 @@ h2{margin:0 0 var(--s1); font-family:var(--font-display);
 .entry__de{font-size:15px !important; line-height:1.55 !important}
 .entry__en{margin:var(--s1) 0 0; font-size:var(--t-sm); color:var(--ink-2); line-height:1.5}
 .entry__said{margin:var(--s1) 0 0; font-size:var(--t-xs); color:var(--ink-3); font-style:italic}
+.entry__unchecked,.plate__unchecked{margin:var(--s1) 0 0; font-family:var(--font-mono);
+  font-size:10px; letter-spacing:.12em; text-transform:uppercase; color:var(--ink-3)}
 .entry__fix{margin:var(--s2) 0 0; font-size:var(--t-xs); color:var(--gold);
   border-left:2px solid var(--gold); padding-left:var(--s2); line-height:1.45}
 

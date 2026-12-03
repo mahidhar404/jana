@@ -330,9 +330,9 @@ def schreiben_task(
     }
 
 
-def grade_schreiben(text: str, teil: int = 1) -> dict[str, Any]:
+def grade_schreiben(conn: sqlite3.Connection, text: str, teil: int = 1) -> dict[str, Any]:
     """Graded on the authoring model: this needs real German judgement."""
-    answer = agent_service.grade_schreiben(text, teil)
+    answer = agent_service.grade_schreiben(conn, text, teil)
     if answer.output is None:
         return {"error": f"grading unavailable: {answer.error}", "tier": answer.provenance}
     result = answer.output.model_dump()
@@ -475,8 +475,10 @@ def sprechen_prompt(teil: int | None = None) -> dict[str, Any]:
     return {"teil": teil, "data": pick(SPRECHEN_TASKS[teil])}
 
 
-def grade_sprechen(transcript: str, prompt: str, teil: int = 3) -> dict[str, Any]:
-    answer = agent_service.grade_sprechen(transcript, prompt, teil)
+def grade_sprechen(
+    conn: sqlite3.Connection, transcript: str, prompt: str, teil: int = 3
+) -> dict[str, Any]:
+    answer = agent_service.grade_sprechen(conn, transcript, prompt, teil)
     if answer.output is None:
         return {"error": f"grading unavailable: {answer.error}", "tier": answer.provenance}
     return {

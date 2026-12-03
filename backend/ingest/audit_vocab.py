@@ -25,7 +25,7 @@ import json
 import sqlite3
 import time
 
-from backend import agent_service
+from backend import agent_service, memory
 from backend.db import connect, init_db
 
 BATCH = 50
@@ -82,7 +82,7 @@ def drop(conn: sqlite3.Connection, words: list[str]) -> int:
         ).fetchone()
         if studied:
             continue
-        conn.execute("DELETE FROM embedding WHERE kind='item' AND ref_id = ?", (row["id"],))
+        memory.forget(conn, "item", row["id"])
         conn.execute("DELETE FROM story_vocab WHERE item_id = ?", (row["id"],))
         conn.execute("DELETE FROM item WHERE id = ?", (row["id"],))
         removed += 1

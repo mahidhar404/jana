@@ -15,6 +15,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Stage3D, PALETTES, type StageActors } from "./Stage3D";
 import { AWAITING_INPUT, beatFor, readIntent, type Beat } from "./beats/intent";
+import { isUnchecked } from "./checked";
 import type { Framing, Side } from "./stage/CameraRig";
 import type { Story, StoryTurn } from "@/lib/types";
 import { copy } from "@/lib/copy";
@@ -119,6 +120,9 @@ export function Episode3D({
             {turn.speaker === "learner" ? copy.episode.you : story.npc}
           </span>
           <GermanText text={turn.de} onWord={onWord} className="plate__de" />
+          {isUnchecked(turn) ? (
+            <p className="plate__unchecked">{copy.provenance.unvalidated}</p>
+          ) : null}
           {turn.en ? (
             showEn ? (
               <>

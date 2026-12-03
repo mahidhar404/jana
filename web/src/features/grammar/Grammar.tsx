@@ -56,11 +56,7 @@ export function Grammar({ day }: { day?: number }) {
   const submit = async () => {
     if (!task || !body) return;
     const response = shape === "order" ? picked.map((t) => t.word).join(" ") : answer;
-    setResult(await api.grammarAnswer({
-      point_id: task.point.id, shape, response,
-      answer: "answer" in body ? body.answer : undefined,
-      exercise_id: task.exercise_id,
-    }));
+    setResult(await api.grammarAnswer({ exercise_id: task.exercise_id, shape, response }));
     refresh();
   };
 
@@ -145,7 +141,7 @@ export function Grammar({ day }: { day?: number }) {
                 </>
               )}
             </div>
-            {result && body && "why" in body && body.why ? <p className="gwhy">{body.why}</p> : null}
+            {result?.why ? <p className="gwhy">{result.why}</p> : null}
             {result?.due_at ? (
               <p className="muted" style={{ fontSize: 12, marginTop: 10 }}>
                 {copy.vocab.nextReview(new Date(result.due_at).toLocaleDateString())}
@@ -164,9 +160,7 @@ type DrillBody = {
   instruction_de?: string;
   instruction_en?: string;
   options?: string[];
-  answer?: string;
   words?: string[];
-  why?: string;
 };
 
 function Exercise({
@@ -211,7 +205,7 @@ function Exercise({
   }
   if (shape === "choose") {
     const options = body.options ?? [];
-    const expected = body.answer;
+    const expected = result?.expected;
     return (
       <div className="gex">
         {options.map((option) => (
@@ -250,7 +244,7 @@ function Exercise({
       </div>
       {result ? (
         <button type="button" className="btn btn--ghost" style={{ marginTop: 10 }}
-                onClick={() => void speak(String(body.answer ?? ""))}>
+                onClick={() => void speak(result.expected)}>
           {copy.grammar.rightAnswer}
         </button>
       ) : null}

@@ -3,6 +3,7 @@ import { copy } from "@/lib/copy";
 import { speak } from "@/lib/speech";
 import type { StoryTurn } from "@/lib/types";
 import { GermanText } from "@/ui/GermanText";
+import { isUnchecked } from "./checked";
 
 /**
  * The archive. The stage shows the last line; this holds the conversation
@@ -45,15 +46,19 @@ export function Transcript({
           <p className="muted">{copy.episode.transcriptEmpty}</p>
         ) : turns.map((turn, index) => {
           const mine = turn.speaker === "learner";
+          const unchecked = isUnchecked(turn);
           return (
             <article key={index} className={`entry ${mine ? "entry--me" : "entry--npc"}`}>
               <div className="entry__who">
                 {mine ? copy.episode.you : npc}
-                <button type="button" className="entry__play"
-                        onClick={() => void speak(turn.de, { rate: 0.85 })}
-                        title={copy.episode.replay}>▶</button>
+                {unchecked ? null : (
+                  <button type="button" className="entry__play"
+                          onClick={() => void speak(turn.de, { rate: 0.85 })}
+                          title={copy.episode.replay}>▶</button>
+                )}
               </div>
               <GermanText text={turn.de} onWord={onWord} className="entry__de" />
+              {unchecked ? <p className="entry__unchecked">{copy.provenance.unvalidated}</p> : null}
               {turn.en ? <p className="entry__en">{turn.en}</p> : null}
               {mine && turn.input_lang === "en" && turn.learner_input ? (
                 <p className="entry__said">{copy.episode.youSaid}: “{turn.learner_input}”</p>

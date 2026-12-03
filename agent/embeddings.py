@@ -18,9 +18,11 @@ def embed(texts: list[str], model: str = EMBED_MODEL) -> list[np.ndarray] | None
     client = openai.OpenAI(
         base_url=f"{OLLAMA_URL}/v1", api_key="ollama", timeout=120, max_retries=0
     )
+    # Only an unreachable server means "unavailable". Any other error, such as a model
+    # that was never pulled, is a fault to fix and is raised.
     try:
         response = client.embeddings.create(model=model, input=texts)
-    except openai.OpenAIError:
+    except openai.APIConnectionError:
         return None
     return [_normalise(np.asarray(item.embedding, dtype=np.float32)) for item in response.data]
 

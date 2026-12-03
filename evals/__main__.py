@@ -55,6 +55,10 @@ def run(args: argparse.Namespace) -> int:
 
 def baseline(args: argparse.Namespace) -> int:
     record = json.loads(Path(args.run).read_text())
+    if record["meta"]["commit"]["dirty"]:
+        # A baseline must be traceable to the code that earned it.
+        print("refused: that run measured uncommitted changes; commit, rerun, then baseline")
+        return 1
     BASELINES.mkdir(exist_ok=True)
     target = BASELINES / f"{_slug(record['meta']['model'])}.json"
     target.write_text(json.dumps(record, indent=2, ensure_ascii=False))

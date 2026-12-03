@@ -187,17 +187,17 @@ def parse[T: BaseModel](text: str, schema: type[T]) -> tuple[T | None, str | Non
         return None, f"schema mismatch: {exc.error_count()} errors, first: {exc.errors()[0]['msg']}"
 
 
-def german_strings(value: Any) -> list[str]:
-    """Every German-bearing string in a reply, for validation."""
+def german_strings(value: Any, structural: frozenset[str] = STRUCTURAL_KEYS) -> list[str]:
+    """Every German-bearing string in a reply, for validation: all but `structural` keys."""
     if isinstance(value, dict):
         return [
             s
             for key, item in value.items()
-            if key not in STRUCTURAL_KEYS
-            for s in german_strings(item)
+            if key not in structural
+            for s in german_strings(item, structural)
         ]
     if isinstance(value, list):
-        return [s for item in value for s in german_strings(item)]
+        return [s for item in value for s in german_strings(item, structural)]
     if isinstance(value, str) and len(value.strip()) > LABEL_LENGTH:
         return [value]
     return []

@@ -34,6 +34,11 @@ class TestConjugationGrading(unittest.TestCase):
         assert v.correct
         assert "word order" in v.note
 
+    def test_a_reversed_longer_answer_is_wrong(self):
+        """Only a verb and its prefix may swap; a reversed phrase is a wrong phrase."""
+        v = grader.grade_conjugation("ab biegt er", "er biegt ab")
+        assert not v.correct
+
     def test_umlaut_fold(self):
         v = grader.grade_conjugation("laeuft", "läuft")
         assert v.correct

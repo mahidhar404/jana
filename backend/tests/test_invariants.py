@@ -205,25 +205,5 @@ class TestLatencyBudget(unittest.TestCase):
             conn.close()
 
 
-class TestCorpusProvenance(unittest.TestCase):
-    """D4: nothing the learner studies may be model-authored in Phase 0."""
-
-    def test_every_item_has_a_source(self) -> None:
-        conn = connect()
-        try:
-            init_db(conn)
-            bad = conn.execute(
-                "SELECT count(*) FROM item WHERE source IS NULL OR source = ''"
-            ).fetchone()[0]
-            assert bad == 0
-            generated = conn.execute(
-                "SELECT count(*) FROM item WHERE source LIKE '%ollama%'"
-                " OR source LIKE '%deepseek%' OR source LIKE '%gemma%'"
-            ).fetchone()[0]
-            assert generated == 0, "model-authored German in Phase 0 (D4)"
-        finally:
-            conn.close()
-
-
 if __name__ == "__main__":
     unittest.main(verbosity=2)

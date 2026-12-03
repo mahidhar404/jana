@@ -27,12 +27,19 @@ from __future__ import annotations
 import re
 import sqlite3
 from dataclasses import dataclass
-from typing import Any
+from typing import Any, Literal, get_args
 
 from backend import bank, events, generation
 from backend.ingest.grammar import curriculum
 
-SHAPES = ("cloze", "transform", "choose", "order")
+Shape = Literal["cloze", "transform", "choose", "order"]
+SHAPES: tuple[Shape, ...] = get_args(Shape)
+# Kept on the server until the learner has answered: the answer itself, and the
+# explanation, which names it ("mit always takes the dative").
+HELD_BACK = ("answer", "why")
+# Every drill's answer is German he is shown once he has answered, so it is checked
+# against the syllabus like the rest, although `answer` is usually structure.
+GERMAN_KEYS = frozenset({"answer"})
 # A point unlocks what depends on it after three good reviews: once is luck, and
 # adjective endings built on cases half-known are built on sand.
 KNOWN_AFTER_REPS = 3
@@ -119,7 +126,7 @@ def build(conn: sqlite3.Connection, point_id: int, day: int | None = None) -> di
     stored = bank.unseen_for_point(conn, point_id)
     if stored is not None:
         bank.mark_seen(conn, stored["exercise_id"])
-        return {**stored, "point": entry}
+        return public({**stored, "point": entry})
 
     words = generation.vocab_line(generation.due_words(conn, 5, day=day))
     instruction = (
@@ -127,7 +134,7 @@ def build(conn: sqlite3.Connection, point_id: int, day: int | None = None) -> di
         f"({entry['level']}) — {entry['description']}\n"
         f"Use these words where they fit: {words}\n"
     )
-    made = generation.generate(conn, instruction, CONTRACT)
+    made = generation.generate(conn, instruction, CONTRACT, GERMAN_KEYS)
     if made.body is None:
         return None
 
@@ -143,7 +150,16 @@ def build(conn: sqlite3.Connection, point_id: int, day: int | None = None) -> di
     }
     task["exercise_id"] = bank.save(conn, task, grammar_point_id=point_id)
     bank.mark_seen(conn, task["exercise_id"])
-    return {**task, "point": entry}
+    return public({**task, "point": entry})
+
+
+def public(task: dict[str, Any]) -> dict[str, Any]:
+    """The task as the browser sees it: every drill without its answer or explanation."""
+    body = {
+        shape: {key: value for key, value in drill.items() if key not in HELD_BACK}
+        for shape, drill in task["body"].items()
+    }
+    return {**task, "body": body}
 
 
 def _normalise(text: str) -> str:
@@ -167,11 +183,43 @@ def check(shape: str, response: str, answer: str) -> dict[str, Any]:
     return {"correct": correct, "expected": answer, "note": note}
 
 
-@dataclass
+@dataclass(frozen=True)
+class Marking:
+    point_id: int
+    correct: bool
+    expected: str
+    note: str
+    why: str
+
+
+def mark(conn: sqlite3.Connection, exercise_id: int, shape: Shape, response: str) -> Marking | None:
+    """Mark a response against the drill the bank holds, or None if there is no such drill.
+
+    The answer never leaves the server before this, so it is read here rather than
+    taken from the request.
+    """
+    stored = bank.get(conn, exercise_id)
+    if stored is None or stored["grammar_point_id"] is None:
+        return None
+    drill = stored["body"].get(shape)
+    if not drill or "answer" not in drill:
+        return None
+    result = check(shape, response, drill["answer"])
+    return Marking(
+        stored["grammar_point_id"],
+        result["correct"],
+        result["expected"],
+        result["note"],
+        drill.get("why", ""),
+    )
+
+
+@dataclass(frozen=True)
 class GrammarAttempt:
     point_id: int
-    shape: str
+    shape: Shape
     correct: bool
+    response: str
     session_id: int | None = None
     exercise_id: int | None = None
 
@@ -187,10 +235,10 @@ def record(conn: sqlite3.Connection, attempt: GrammarAttempt) -> int:
             "item_id": None,
             "grammar_point_id": attempt.point_id,
             "modality": "grammar",
-            "rung": SHAPES.index(shape) + 1 if shape in SHAPES else 1,
+            "rung": SHAPES.index(shape) + 1,
             "task_type": f"grammar_{shape}",
             "exercise_id": attempt.exercise_id,
-            "response": "",
+            "response": attempt.response,
             "correct": attempt.correct,
             "grade": events.GOOD if attempt.correct else events.AGAIN,
             "latency_ms": None,

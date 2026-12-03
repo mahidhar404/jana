@@ -77,8 +77,15 @@ def tutor_turn(conn: sqlite3.Connection, targets: str, conversation: Messages) -
     )
 
 
-def write_exercise(conn: sqlite3.Connection, instruction: str, contract: str) -> Answer[JsonObject]:
-    return tasks.write_exercise(authoring(), syllabus_check(conn), instruction, contract)
+def write_exercise(
+    conn: sqlite3.Connection,
+    instruction: str,
+    contract: str,
+    german_keys: frozenset[str] = frozenset(),
+) -> Answer[JsonObject]:
+    return tasks.write_exercise(
+        authoring(), syllabus_check(conn), instruction, contract, german_keys
+    )
 
 
 def correct(sentence: str) -> Answer[CorrectionResult]:
@@ -93,12 +100,14 @@ def explain_sentence(german: str) -> Answer[SentenceExplanation]:
     return tasks.explain_sentence(authoring(), german)
 
 
-def grade_schreiben(text: str, teil: int) -> Answer[SchreibenGrade]:
-    return tasks.grade_schreiben(authoring(), text, teil)
+def grade_schreiben(conn: sqlite3.Connection, text: str, teil: int) -> Answer[SchreibenGrade]:
+    return tasks.grade_schreiben(authoring(), syllabus_check(conn), text, teil)
 
 
-def grade_sprechen(transcript: str, prompt: str, teil: int) -> Answer[SprechenGrade]:
-    return tasks.grade_sprechen(authoring(), transcript, prompt, teil)
+def grade_sprechen(
+    conn: sqlite3.Connection, transcript: str, prompt: str, teil: int
+) -> Answer[SprechenGrade]:
+    return tasks.grade_sprechen(authoring(), syllabus_check(conn), transcript, prompt, teil)
 
 
 def label_words(instruction: str, payload: str, max_tokens: int = 2000) -> dict[str, Any]:

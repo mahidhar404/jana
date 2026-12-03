@@ -136,19 +136,17 @@ export interface GrammarPoint {
   started: boolean;
 }
 
-/** The four drill shapes. `answer` is never sent to the browser for the shapes
- *  the learner types — grading is server-side and a test enforces it. */
-export interface ClozeBody { sentence: string; answer?: string; why?: string }
-export interface TransformBody {
-  sentence: string; instruction_de: string; instruction_en: string;
-  answer?: string; why?: string;
-}
-export interface ChooseBody { sentence?: string; options: string[]; answer?: string; why?: string }
-export interface OrderBody { words: string[]; answer?: string; why?: string }
+/** The four drill shapes, as the browser receives them: without the answer or the
+ *  explanation, which arrive in the `GrammarResult` once the learner has answered.
+ *  `test_typed_answers.py` holds this. */
+export interface ClozeBody { sentence: string }
+export interface TransformBody { sentence: string; instruction_de: string; instruction_en: string }
+export interface ChooseBody { sentence?: string; options: string[] }
+export interface OrderBody { words: string[] }
 
 export interface GrammarTask {
   point: GrammarPoint;
-  exercise_id: number | null;
+  exercise_id: number;
   body: Partial<{
     cloze: ClozeBody;
     transform: TransformBody;
@@ -160,7 +158,8 @@ export interface GrammarTask {
 export interface GrammarResult {
   correct: boolean;
   expected: string;
-  note?: string;
+  note: string;
+  why: string;
   due_at?: string;
   stability_days?: number;
 }
@@ -175,6 +174,21 @@ export interface Clip {
   source: string;
   seconds: number;
   score?: number;
+}
+
+/** `/api/hoeren/real`: a real recording to write down. The transcript is held back. */
+export interface RealDictation {
+  modul: "hoeren";
+  instruction_de: string;
+  instruction_en: string;
+  body: { url: string; clip_id: number; seconds: number; origin: string; is_exam_audio: boolean };
+}
+
+export interface DictationResult {
+  accuracy: number;
+  correct: boolean;
+  missed: string[];
+  expected: string;
 }
 
 export interface AudioStats {
@@ -331,4 +345,26 @@ export interface Codex {
   places: CodexPlace[];
   collected_words: number;
   total_words: number;
+}
+
+/** `/api/grammar`: a sentence's grammar, explained. `error` when no model answered. */
+export interface GrammarExplanation {
+  summary: string;
+  points: { part: string; rule: string; why: string }[];
+  word_order: string;
+  provenance?: string;
+  error?: string;
+}
+
+/** `/api/literal`: one word of a sentence with its dictionary entry. */
+export interface LiteralWord {
+  surface: string;
+  lemma: string;
+  gloss: string;
+  pos: string;
+  gender: string | null;
+  plural: string | null;
+  principal_parts: string | null;
+  note: string | null;
+  found: boolean;
 }

@@ -5,6 +5,7 @@ import { copy } from "@/lib/copy";
 import { canListen, listen, say, stopSpeaking } from "@/lib/speech";
 import type { SpeakResult, Story, StoryTurn } from "@/lib/types";
 import { Loading } from "@/ui/Loading";
+import { isUnchecked } from "./checked";
 import { Episode3D } from "./Episode3D";
 import { Transcript } from "./Transcript";
 
@@ -34,7 +35,9 @@ export function Episode({ day }: { day: number }) {
 
   const play = useCallback(async (turn: StoryTurn, index: number) => {
     setActive(index);
-    if (voice) await say(turn.de, { rate: 0.9, pitch: turn.speaker === "npc" ? 1.08 : 0.95 });
+    if (voice && !isUnchecked(turn)) {
+      await say(turn.de, { rate: 0.9, pitch: turn.speaker === "npc" ? 1.08 : 0.95 });
+    }
     else await new Promise((r) => setTimeout(r, Math.min(4200, 900 + turn.de.length * 45)));
   }, [voice]);
 

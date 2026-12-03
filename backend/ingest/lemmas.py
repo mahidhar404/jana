@@ -50,7 +50,7 @@ def candidates(conn: sqlite3.Connection, limit: int | None = None) -> list[str]:
     """Attested syllabus words that are not yet schedulable and not inflections."""
     known = {row[0].casefold() for row in conn.execute("SELECT lemma FROM item")}
     index = wordlookup.build_index(conn)
-    function_words = {lexicon._fold(w) for w in lexicon.FUNCTION_WORDS}
+    function_words = {lexicon.fold_word(w) for w in lexicon.FUNCTION_WORDS}
 
     out: list[str] = []
     for (token,) in conn.execute("SELECT token FROM syllabus_token ORDER BY token"):

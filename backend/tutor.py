@@ -104,7 +104,7 @@ def detect_targets(text: str, rows: list[sqlite3.Row], lex: frozenset[str]) -> l
             continue
         # An inflected form of the target still counts as having produced it.
         single = frozenset({lemma})
-        if any(lexicon._known(word, single) for word in words):
+        if any(lexicon.is_known(word, single) for word in words):
             used.append(row["lemma"])
     return used
 

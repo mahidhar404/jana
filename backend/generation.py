@@ -28,9 +28,17 @@ class Generated:
     new_words: list[str] = field(default_factory=list)
 
 
-def generate(conn: sqlite3.Connection, instruction: str, contract: str) -> Generated:
-    """An exercise whose German stays inside the syllabus, or no exercise."""
-    answer = agent_service.write_exercise(conn, instruction, contract)
+def generate(
+    conn: sqlite3.Connection,
+    instruction: str,
+    contract: str,
+    german_keys: frozenset[str] = frozenset(),
+) -> Generated:
+    """An exercise whose German stays inside the syllabus, or no exercise.
+
+    `german_keys` are keys usually treated as structure that hold German in this shape.
+    """
+    answer = agent_service.write_exercise(conn, instruction, contract, german_keys)
     if answer.output is None:
         return Generated(None, "none", rejected=answer.rejected)
     return Generated(

@@ -20,7 +20,7 @@ or English structure. Write it down in the module before writing the generator.
 
 ## 3. Register the structural keys — do this now, not later
 
-Add every English key to `modules.STRUCTURAL_KEYS` **in the same edit** that introduces
+Add every English key to `agent.structured.STRUCTURAL_KEYS` **in the same edit** that introduces
 them.
 
 Skipping this does not raise. `lexicon.check()` sees English in a field it believes is
@@ -30,8 +30,8 @@ logs says why. This has happened twice.
 
 ## 4. Generate through the chokepoint
 
-Route through `modules._generate_validated()`. Do not call `llm.authored()` directly —
-that path skips validation, and validation is the product.
+Route through `generation.generate()`. Do not call `agent_service` directly from the
+module — that path skips the syllabus check, and the check is the product.
 
 ## 5. Persist it
 
@@ -41,7 +41,7 @@ amortises across every future learner.
 
 ## 6. Schedule it
 
-Exercises are drawn for due items, not at random. Use `_due_words()` so the day's story
+Exercises are drawn for due items, not at random. Use `generation.due_words()` so the day's story
 vocabulary is preferred and FSRS tops up the rest — that is what makes the modules
 revolve around the story rather than running parallel to it.
 
