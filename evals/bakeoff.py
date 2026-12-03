@@ -11,23 +11,26 @@ on every generation in production — so this script is not a separate eval, it 
 the production check pointed at a fixed prompt set.
 
 Usage:
-    uv run python -m backend.eval.bakeoff --models gemma4:12b-mlx,mistral-nemo
-    uv run python -m backend.eval.bakeoff --models deepseek --remote
+    uv run -m evals.bakeoff --provider ollama --models gemma4:12b-mlx,mistral-nemo
+    uv run -m evals.bakeoff --provider anthropic
 """
 
 from __future__ import annotations
 
 import argparse
 import json
-import re
 import statistics
 import time
 from pathlib import Path
 
-from backend import lexicon, llm
+from pydantic import BaseModel
+
+from agent import models
+from agent.structured import ask
+from backend import lexicon
 from backend.db import connect, init_db
 
-EVAL_SET = Path(__file__).resolve().parent.parent.parent / "evals" / "bakeoff_v1.jsonl"
+RESULTS = Path(__file__).resolve().parent / "bakeoff_v1.jsonl"
 
 # Fixed prompts. Frozen so a score today is comparable with a score in December.
 PROMPTS = [
@@ -43,99 +46,64 @@ PROMPTS = [
     "Write one short German sentence about a job interview.",
 ]
 
-SYSTEM = ("You write German for a beginner preparing for the Goethe B1 exam.\n"
-          "Use ONLY simple A1-A2 vocabulary. At most 12 words.\n"
-          'Reply with JSON only: {"de": "<the sentence>"}')
+SYSTEM = ("You write German for a beginner preparing for the Goethe B1 exam. "
+          "Use only simple A1-A2 vocabulary, at most 12 words.")
 
 
-def _german(text: str) -> str:
-    match = re.search(r"\{.*\}", text, re.S)
-    if not match:
-        return text
-    try:
-        return str(json.loads(match.group(0)).get("de", ""))
-    except json.JSONDecodeError:
-        return text
+class Sentence(BaseModel):
+    de: str
 
 
-def score(model: str, remote: bool, lex: frozenset[str],
-          repeats: int) -> dict:
+def score(client: models.ModelClient, allowed: frozenset[str], repeats: int) -> dict:
     passed = total = 0
     latencies: list[int] = []
     failures: list[dict] = []
-
     for _ in range(repeats):
         for prompt in PROMPTS:
-            messages = [{"role": "system", "content": SYSTEM},
-                        {"role": "user", "content": prompt}]
-            reply = (llm.remote(messages, temperature=0.7, max_tokens=120,
-                                model=model) if remote
-                     else llm.local(messages, temperature=0.7, max_tokens=120,
-                                    model=model))
+            answer = ask(client, SYSTEM, prompt, Sentence, temperature=0.7, max_tokens=200)
             total += 1
-            if not reply.ok:
-                failures.append({"prompt": prompt, "error": reply.error})
+            if answer.output is None:
+                failures.append({"prompt": prompt, "error": answer.error})
                 continue
-            latencies.append(reply.latency_ms)
-            german = _german(reply.text)
-            report = lexicon.check(german, lex)
+            latencies.append(answer.generation.latency_ms)
+            report = lexicon.check(answer.output.de, allowed)
             if report.ok:
                 passed += 1
             else:
-                failures.append({"prompt": prompt, "de": german,
+                failures.append({"prompt": prompt, "de": answer.output.de,
                                  "outside_syllabus": report.unknown[:6]})
-
-    return {
-        "model": model,
-        "tier": "remote" if remote else "local",
-        "n": total,
-        "in_syllabus": passed,
-        "pass_rate": round(passed / total, 3) if total else 0.0,
-        "p50_ms": int(statistics.median(latencies)) if latencies else 0,
-        "failures": failures[:8],
-    }
+    return {"model": client.name, "n": total, "in_syllabus": passed,
+            "pass_rate": round(passed / total, 3) if total else 0.0,
+            "p50_ms": int(statistics.median(latencies)) if latencies else 0,
+            "failures": failures[:8]}
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--models", required=True,
-                    help="comma-separated model names as Ollama/DeepSeek knows them")
-    ap.add_argument("--remote", action="store_true", help="score via DeepSeek")
+    ap = argparse.ArgumentParser(description=__doc__,
+                                 formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--provider", required=True,
+                    choices=["ollama", "anthropic", "deepseek", "openrouter"])
+    ap.add_argument("--models", default="", help="comma-separated; default the provider's")
     ap.add_argument("--repeats", type=int, default=1)
     args = ap.parse_args()
 
+    models.load_dotenv()
     conn = connect()
     init_db(conn)
-    lex = lexicon.build(conn)
-    print(f"syllabus: {len(lex)} permitted forms · "
+    allowed = lexicon.build(conn)
+    print(f"syllabus: {len(allowed)} permitted forms, "
           f"{len(PROMPTS) * args.repeats} generations per model\n")
-
-    results = []
-    for model in [m.strip() for m in args.models.split(",") if m.strip()]:
-        started = time.perf_counter()
-        result = score(model, args.remote, lex, args.repeats)
-        result["wall_s"] = round(time.perf_counter() - started, 1)
-        results.append(result)
-        print(f"  {result['model']:26s} {result['in_syllabus']:3d}/{result['n']:<3d} "
-              f"in syllabus  ({result['pass_rate']:.0%})  p50 {result['p50_ms']:>5d} ms")
-
-    EVAL_SET.parent.mkdir(parents=True, exist_ok=True)
-    with EVAL_SET.open("a") as handle:
-        for result in results:
+    names = [m.strip() for m in args.models.split(",") if m.strip()] or [None]
+    with RESULTS.open("a") as handle:
+        for name in names:
+            started = time.perf_counter()
+            result = score(models.client_for(args.provider, name), allowed, args.repeats)
+            result["wall_s"] = round(time.perf_counter() - started, 1)
             handle.write(json.dumps({**result, "at": time.time()}) + "\n")
-
-    best = max(results, key=lambda r: (r["pass_rate"], -r["p50_ms"]))
-    print(f"\n  winner: {best['model']} "
-          f"({best['pass_rate']:.0%} in syllabus, p50 {best['p50_ms']} ms)")
-    print(f"  appended to {EVAL_SET.relative_to(Path.cwd())}")
-
-    for result in results:
-        if result["failures"]:
-            print(f"\n  {result['model']} — sample rejections:")
+            print(f"  {result['model']:34s} {result['in_syllabus']:3d}/{result['n']:<3d} "
+                  f"in syllabus ({result['pass_rate']:.0%}), p50 {result['p50_ms']} ms")
             for failure in result["failures"][:3]:
-                if "outside_syllabus" in failure:
-                    print(f"    {failure['de'][:70]}")
-                    print(f"      outside syllabus: {failure['outside_syllabus']}")
+                print(f"    {failure}")
 
 
 if __name__ == "__main__":

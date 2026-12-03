@@ -38,11 +38,16 @@ class Provider:
     # so there the schema goes in the prompt and Pydantic does the checking.
     json_schema: bool
     timeout_s: int
+    # Extra request fields. Ollama's OpenAI endpoint lets gemma think by default,
+    # and the hidden reasoning spent an 800-token budget and cut the JSON off
+    # mid-object; `reasoning_effort: none` turns it off and is 8x faster.
+    request: tuple[tuple[str, str], ...] = ()
 
 
 PROVIDERS: dict[str, Provider] = {
     "ollama": Provider("ollama", os.environ.get("OLLAMA_URL", "http://localhost:11434") + "/v1",
-                       None, "JANA_LOCAL_MODEL", "gemma4:12b-mlx", True, LOCAL_TIMEOUT_S),
+                       None, "JANA_LOCAL_MODEL", "gemma4:12b-mlx", True, LOCAL_TIMEOUT_S,
+                       (("reasoning_effort", "none"),)),
     "deepseek": Provider("deepseek", "https://api.deepseek.com", "DEEPSEEK_API_KEY",
                          "JANA_DEEPSEEK_MODEL", "deepseek-chat", False, REMOTE_TIMEOUT_S),
     "openrouter": Provider("openrouter", "https://openrouter.ai/api/v1", "OPENROUTER_API_KEY",
@@ -109,6 +114,7 @@ class OpenAICompatible:
                 model=self.model, messages=messages,  # type: ignore[arg-type]
                 temperature=temperature, max_tokens=max_tokens,
                 response_format=self._response_format(json_schema),  # type: ignore[arg-type]
+                **dict(self.provider.request),  # type: ignore[arg-type]
             )
         except openai.OpenAIError as exc:
             return Generation("", self.model, self.provider.name, _ms(started),
