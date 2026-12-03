@@ -13,7 +13,7 @@ export default defineConfig({
   },
   base: "/app/",
   build: {
-    outDir: "../jana/static/app",
+    outDir: "../backend/static/app",
     emptyOutDir: true,
   },
   server: {

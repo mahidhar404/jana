@@ -6,7 +6,7 @@ A German instructor with one measurable goal: pass all four modules of
 ## Run it
 
 ```bash
-uv run uvicorn jana.web:app --port 8420
+uv run uvicorn backend.web:app --port 8420
 ```
 
 The UI is a React app in `web/`. After any change to it:
@@ -45,19 +45,19 @@ bootstraps itself:
 
 
 ```bash
-uv run python -m jana.ingest             # corpus glossaries + Goethe Wortlisten
-uv run python -m jana.ingest.glosses     # English for every item
-uv run python -m jana.ingest.lemmas      # adjectives/adverbs the parsers missed
-uv run python -m jana.ingest.audit_vocab # strike names/numbers out of the harvest
-uv run python -m jana.ingest.grammar     # grammar spine, linked to corpus lessons
-uv run python -m jana.project rebuild    # re-derive the learner model
-uv run python -m jana.memory index       # embed anything not yet embedded
-uv run python -m jana.prefetch --want 4  # fill the exercise bank ahead of time
-uv run python -m jana.ingest.clips --exam      # Goethe listening audio -> clips
-uv run python -m jana.ingest.clips --courses   # German-dense corpus -> clips
-uv run python -m jana.memory search --query "renting a flat"
-uv run python -m jana.project forecast   # predicted recall on exam day
-uv run python -m unittest discover -s tests
+uv run python -m backend.ingest             # corpus glossaries + Goethe Wortlisten
+uv run python -m backend.ingest.glosses     # English for every item
+uv run python -m backend.ingest.lemmas      # adjectives/adverbs the parsers missed
+uv run python -m backend.ingest.audit_vocab # strike names/numbers out of the harvest
+uv run python -m backend.ingest.grammar     # grammar spine, linked to corpus lessons
+uv run python -m backend.project rebuild    # re-derive the learner model
+uv run python -m backend.memory index       # embed anything not yet embedded
+uv run python -m backend.prefetch --want 4  # fill the exercise bank ahead of time
+uv run python -m backend.ingest.clips --exam      # Goethe listening audio -> clips
+uv run python -m backend.ingest.clips --courses   # German-dense corpus -> clips
+uv run python -m backend.memory search --query "renting a flat"
+uv run python -m backend.project forecast   # predicted recall on exam day
+uv run python -m unittest discover -s backend/tests -t .
 ```
 
 ## The shape of it
@@ -71,26 +71,26 @@ event log  ──replay──▶  item_state  ──▶  scheduler  ──▶  e
 
 | Module | Responsibility |
 |---|---|
-| `jana/events.py` | Append-only log. The only thing that is true. |
-| `jana/project.py` | Rebuilds `item_state` from the log. Drop it any time. |
-| `jana/fsrs.py` | FSRS-5 forgetting curve. Answers "will this survive to January?" |
-| `jana/scheduler.py` | What to study today. Pure code, no model calls. |
-| `jana/core.py` | Session logic. No I/O — the reason two front ends exist. |
-| `jana/grader.py` | Deterministic grading; disagreements become the eval set. |
-| `jana/llm.py` | Three-tier model routing, with call telemetry. |
-| `jana/lexicon.py` | Refuses model German that leaves the syllabus. |
-| `jana/story.py` | The daily episode. Hand-written 60-day arc, generated dialogue. |
+| `backend/events.py` | Append-only log. The only thing that is true. |
+| `backend/project.py` | Rebuilds `item_state` from the log. Drop it any time. |
+| `backend/fsrs.py` | FSRS-5 forgetting curve. Answers "will this survive to January?" |
+| `backend/scheduler.py` | What to study today. Pure code, no model calls. |
+| `backend/core.py` | Session logic. No I/O — the reason two front ends exist. |
+| `backend/grader.py` | Deterministic grading; disagreements become the eval set. |
+| `backend/llm.py` | Three-tier model routing, with call telemetry. |
+| `backend/lexicon.py` | Refuses model German that leaves the syllabus. |
+| `backend/story.py` | The daily episode. Hand-written 60-day arc, generated dialogue. |
 | `web/src/components/Scene.jsx` | The animated stage. One `phase` + `speaker` drives everything. |
-| `jana/memory.py` | Semantic memory. Embeddings in SQLite, exact cosine. |
-| `jana/teile.py` | The seven Goethe B1 formats `modules.py` did not cover. |
-| `jana/bank.py` | Every generated question, kept and reused. 8 ms vs 11.7 s. |
-| `jana/grammar.py` | Grammar drills, FSRS-scheduled, prerequisites enforced. |
-| `jana/prefetch.py` | The D5 batch: fill the bank so the loop never waits. |
-| `jana/audio.py` | Whisper-aligned real German. Recordings first, synthesis last. |
-| `jana/ingest/grammar.py` | 34-point grammar spine, matched to the learner's own videos. |
-| `jana/tutor.py` | The conversational tutor. Scheduled, not free-floating. |
-| `jana/modules.py` | Lesen, Hören, Schreiben, Sprechen. |
-| `jana/web.py`, `jana/session.py` | Adapters. No teaching logic in either. |
+| `backend/memory.py` | Semantic memory. Embeddings in SQLite, exact cosine. |
+| `backend/teile.py` | The seven Goethe B1 formats `modules.py` did not cover. |
+| `backend/bank.py` | Every generated question, kept and reused. 8 ms vs 11.7 s. |
+| `backend/grammar.py` | Grammar drills, FSRS-scheduled, prerequisites enforced. |
+| `backend/prefetch.py` | The D5 batch: fill the bank so the loop never waits. |
+| `backend/audio.py` | Whisper-aligned real German. Recordings first, synthesis last. |
+| `backend/ingest/grammar.py` | 34-point grammar spine, matched to the learner's own videos. |
+| `backend/tutor.py` | The conversational tutor. Scheduled, not free-floating. |
+| `backend/modules.py` | Lesen, Hören, Schreiben, Sprechen. |
+| `backend/web.py`, `backend/session.py` | Adapters. No teaching logic in either. |
 
 ## Decisions worth knowing
 

@@ -1,0 +1,41 @@
+# The grammar rule taxonomy. Mahi owns this file (docs/BRIEF.md section 4).
+#
+# Every correction the tutor makes is tagged with one of these ids, so the evals
+# report accuracy per grammar topic. A topic is added here before any eval case
+# or drill is written for it.
+
+[rules.ART_GENDER]
+meaning = "Wrong gender of definite article"
+example = "das Tisch -> der Tisch"
+
+[rules.ART_ACC_MASC]
+meaning = "Masculine article not changed to accusative"
+example = "ein Hund -> einen Hund (after haben)"
+
+[rules.PREP_DAT_FIXED]
+meaning = "Dative-only preposition: aus, bei, mit, nach, seit, von, zu"
+example = "mit der Bus -> mit dem Bus"
+
+[rules.PREP_ACC_FIXED]
+meaning = "Accusative-only preposition: durch, für, gegen, ohne, um"
+example = "für dir -> für dich"
+
+[rules.PREP_TWOWAY_DIR]
+meaning = "Two-way preposition with movement (wohin?) takes the accusative"
+example = "in der Park (going) -> in den Park"
+
+[rules.PREP_TWOWAY_LOC]
+meaning = "Two-way preposition with location (wo?) takes the dative"
+example = "auf den Tisch (lying) -> auf dem Tisch"
+
+[rules.PREP_CONTRACTION]
+meaning = "Missing contraction where it is standard (zur, zum, im, am, ins); often style, so cases list both forms"
+example = "zu der Schule -> zur Schule"
+
+[rules.OTHER]
+meaning = "A real error outside the taxonomy so far; read these to decide which topic to add next"
+example = ""
+
+[rules.NONE]
+meaning = "No error"
+example = ""

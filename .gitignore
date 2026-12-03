@@ -18,7 +18,7 @@ data/clips/
 data/work/
 
 # Build output. `npm run build` in web/ regenerates it.
-jana/static/app/
+backend/static/app/
 web/node_modules/
 web/dist/
 
@@ -33,3 +33,20 @@ __pycache__/
 
 # Personal, machine-local Claude Code settings
 .claude/settings.local.json
+
+# Reference course repos (Ed Donner, MIT/own licences), each with its own .git.
+# They are the architecture reference for docs/, not part of Jana.
+/agents/
+/llm_engineering/
+/production/
+/undercover/
+
+# Eval run outputs. Baselines in evals/baselines/ are committed; raw runs are not.
+evals/runs/
+
+# Tooling caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+node_modules/

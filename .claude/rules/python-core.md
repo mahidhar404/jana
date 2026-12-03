@@ -1,6 +1,6 @@
 ---
 paths:
-  - "jana/**/*.py"
+  - "backend/**/*.py"
 ---
 
 # Working in the Python core

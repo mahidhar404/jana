@@ -1,13 +1,13 @@
 ---
 paths:
-  - "jana/story.py"
-  - "jana/modules.py"
-  - "jana/teile.py"
-  - "jana/grammar.py"
-  - "jana/tutor.py"
-  - "jana/prefetch.py"
-  - "jana/llm.py"
-  - "jana/bank.py"
+  - "backend/story.py"
+  - "backend/modules.py"
+  - "backend/teile.py"
+  - "backend/grammar.py"
+  - "backend/tutor.py"
+  - "backend/prefetch.py"
+  - "backend/llm.py"
+  - "backend/bank.py"
 ---
 
 # Generating German

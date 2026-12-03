@@ -1,6 +1,6 @@
 ---
 name: architecture-reviewer
-description: Reviews a change against Jana's structural invariants — event sourcing, derived-state purity, module boundaries, and the no-model-in-the-grading-path rule. Use after changes to jana/ that touch persistence, scheduling, grading, or module structure.
+description: Reviews a change against Jana's structural invariants — event sourcing, derived-state purity, module boundaries, and the no-model-in-the-grading-path rule. Use after changes to backend/ that touch persistence, scheduling, grading, or module structure.
 tools: Read, Grep, Glob, Bash
 model: opus
 skills:

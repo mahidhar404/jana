@@ -13,7 +13,7 @@ happened, and **never summarise a failure as a success**.
 ## 1. The suite
 
 ```bash
-uv run python -m unittest discover -s tests 2>&1 | tail -20
+uv run python -m unittest discover -s backend/tests -t . 2>&1 | tail -20
 ```
 
 All green or it is not done. If a test fails, read the assertion before touching code —
@@ -25,7 +25,7 @@ reverse. Decide with evidence.
 The load-bearing property is that derived state rebuilds from the log:
 
 ```bash
-uv run python -m jana.project rebuild
+uv run python -m backend.project rebuild
 ```
 
 If this errors or changes counts unexpectedly, the projector and the log have diverged,

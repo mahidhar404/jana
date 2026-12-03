@@ -4,7 +4,7 @@
     {
       "name": "jana",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "uvicorn", "jana.web:app", "--host", "127.0.0.1", "--port", "8420"],
+      "runtimeArgs": ["run", "uvicorn", "backend.web:app", "--host", "127.0.0.1", "--port", "8420"],
       "port": 8420
     }
   ]

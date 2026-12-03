@@ -11,14 +11,14 @@ Vite + React 19 + TypeScript on the front. Package manager is `uv`, never bare `
 ## Commands
 
 ```bash
-uv run uvicorn jana.web:app --port 8420   # the app
+uv run uvicorn backend.web:app --port 8420   # the app
 cd web && npm run build                    # REQUIRED after any web/src change
-uv run python -m unittest discover -s tests
-uv run python -m jana.project rebuild      # re-derive the learner model
-uv run python -m jana.prefetch --want 4    # fill the exercise bank
+uv run python -m unittest discover -s backend/tests -t .
+uv run python -m backend.project rebuild      # re-derive the learner model
+uv run python -m backend.prefetch --want 4    # fill the exercise bank
 ```
 
-FastAPI serves the **built** React output from `jana/static/app/`. An unbuilt change
+FastAPI serves the **built** React output from `backend/static/app/`. An unbuilt change
 does not appear in the browser — this has wasted debugging time more than once.
 
 ---

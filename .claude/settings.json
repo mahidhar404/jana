@@ -3,7 +3,7 @@
   "permissions": {
     "allow": [
       "Bash(uv run python -m unittest:*)",
-      "Bash(uv run python -m jana:*)",
+      "Bash(uv run python -m backend:*)",
       "Bash(uv run uvicorn:*)",
       "Bash(npm run build:*)",
       "Bash(npm run dev:*)",

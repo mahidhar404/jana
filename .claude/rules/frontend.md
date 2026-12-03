@@ -9,7 +9,7 @@ paths:
 
 ## The build step is not optional
 
-FastAPI serves `jana/static/app/`, which is Vite's output. Editing `web/src/` and
+FastAPI serves `backend/static/app/`, which is Vite's output. Editing `web/src/` and
 reloading the browser shows the **old** bundle. Run `cd web && npm run build`, or use
 `npm run dev` on 5180 which proxies the API to 8420.
 

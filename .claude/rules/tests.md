@@ -5,7 +5,7 @@ paths:
 
 # Tests in this project
 
-Run with `uv run python -m unittest discover -s tests`. Plain stdlib `unittest`, no
+Run with `uv run python -m unittest discover -s backend/tests -t .`. Plain stdlib `unittest`, no
 pytest — do not introduce a second framework for one file's convenience.
 
 ## Isolation

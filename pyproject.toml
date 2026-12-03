@@ -4,14 +4,17 @@ version = "0.1.0"
 description = "German instructor targeting Goethe-Zertifikat B1, 2027-01-07"
 requires-python = ">=3.12"
 dependencies = [
+    "anthropic>=2.16.0",
     "fastapi>=0.141.1",
     "numpy>=2.5.2",
+    "openai>=3.63.0",
+    "pydantic>=2.13.5",
     "uvicorn[standard]>=0.52.4",
 ]
 
 [project.scripts]
-jana = "jana.session:main"
-jana-web = "jana.web:main"
+jana = "backend.session:main"
+jana-web = "backend.web:main"
 
 [tool.uv]
 package = true
@@ -23,7 +26,35 @@ build-backend = "hatchling.build"
 [dependency-groups]
 dev = [
     "httpx>=0.28.1",
+    "pyright>=1.1.414",
+    "pytest>=9.2.0",
+    "pytest-cov>=7.1.0",
+    "ruff>=0.17.6",
 ]
 
 [tool.hatch.build.targets.wheel]
-packages = ["jana"]
+packages = ["backend", "agent", "evals"]
+
+[tool.pytest.ini_options]
+testpaths = ["backend/tests", "agent/tests", "evals/tests", "context"]
+addopts = "-q --strict-markers"
+filterwarnings = ["ignore::ResourceWarning", "ignore::pytest.PytestRemovedIn10Warning"]
+
+[tool.coverage.run]
+source = ["backend", "agent", "evals", "context"]
+omit = ["*/tests/*", "backend/ingest/*"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py313"
+extend-exclude = ["agents", "llm_engineering", "production", "undercover", "web", "data"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP", "SIM"]
+
+[tool.pyright]
+include = ["backend", "agent", "evals", "context"]
+exclude = ["**/tests", "backend/ingest"]
+pythonVersion = "3.13"
+venvPath = "."
+venv = ".venv"

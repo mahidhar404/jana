@@ -48,10 +48,8 @@ export interface AppState {
 export interface Health {
   ollama: boolean;
   local_model: string;
-  deepseek: boolean;
-  deepseek_keys: number;
+  remote: boolean;
   remote_model: string;
-  telemetry: Record<string, { n: number; fail: number; p50_ms: number; p95_ms: number }>;
 }
 
 // --------------------------------------------------------------------- story

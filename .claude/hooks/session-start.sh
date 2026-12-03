@@ -21,20 +21,20 @@ SQL
   last=$(sqlite3 "$db" "SELECT max(created_at) FROM event" 2>/dev/null)
   [ -n "$last" ] && echo "last event: $last"
 else
-  echo "database absent — run: uv run python -m jana.ingest"
+  echo "database absent — run: uv run python -m backend.ingest"
 fi
 
 echo
-if pgrep -f "uvicorn jana.web" >/dev/null 2>&1; then
+if pgrep -f "uvicorn backend.web" >/dev/null 2>&1; then
   echo "server: RUNNING on :8420"
 else
-  echo "server: not running (uv run uvicorn jana.web:app --port 8420)"
+  echo "server: not running (uv run uvicorn backend.web:app --port 8420)"
 fi
 
 # A built bundle older than its source is the single most common cause of
 # "my change did not appear".
-if [ -d jana/static/app ] && [ -d web/src ]; then
-  newest_src=$(find web/src -type f -newer jana/static/app/index.html 2>/dev/null | head -1)
+if [ -d backend/static/app ] && [ -d web/src ]; then
+  newest_src=$(find web/src -type f -newer backend/static/app/index.html 2>/dev/null | head -1)
   [ -n "$newest_src" ] && echo "WARNING: web/src is newer than the built bundle — run: cd web && npm run build"
 fi
 exit 0

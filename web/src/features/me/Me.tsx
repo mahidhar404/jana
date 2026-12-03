@@ -39,7 +39,7 @@ export function Me() {
             {copy.me.local}: {health.local_model || "—"}
           </p>
           <p>
-            <span className={`dot ${health.deepseek ? "dot--on" : "dot--off"}`} />
+            <span className={`dot ${health.remote ? "dot--on" : "dot--off"}`} />
             {copy.me.remote}: {health.remote_model || "—"}
           </p>
         </div>

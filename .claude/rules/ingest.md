@@ -1,7 +1,7 @@
 ---
 paths:
-  - "jana/ingest/**"
-  - "jana/audio.py"
+  - "backend/ingest/**"
+  - "backend/audio.py"
 ---
 
 # Ingesting the corpus

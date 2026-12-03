@@ -64,7 +64,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
               <span className={`dot ${health.ollama ? "dot--on" : "dot--off"}`} />
               {copy.status.local}
               <span style={{ marginLeft: 12 }} />
-              <span className={`dot ${health.deepseek ? "dot--on" : "dot--off"}`} />
+              <span className={`dot ${health.remote ? "dot--on" : "dot--off"}`} />
               {copy.status.remote}
             </span>
           ) : null}

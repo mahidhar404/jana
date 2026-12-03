@@ -26,13 +26,13 @@ case "$path" in
 Edit .env.example instead if the variable shape is changing." ;;
 esac
 
-# The invariant concerns Python inside jana/ — that is the only place code can
+# The invariant concerns Python inside backend/ — that is the only place code can
 # actually write to these tables. Scoping the check here rather than to every file
 # matters: an over-broad guard blocks documentation and test harnesses that merely
 # *mention* the SQL, and a guard that cries wolf gets switched off.
 case "$path" in
-  */jana/project.py) exit 0 ;;          # project.py owns them
-  */jana/*.py) ;;                        # in scope
+  */backend/project.py) exit 0 ;;          # project.py owns them
+  */backend/*.py) ;;                        # in scope
   *) exit 0 ;;                           # everything else cannot violate it
 esac
 
