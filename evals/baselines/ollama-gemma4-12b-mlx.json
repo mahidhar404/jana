@@ -1,0 +1,258 @@
+{
+  "meta": {
+    "model": "ollama:gemma4:12b-mlx",
+    "task": "correction",
+    "instruction": {
+      "name": "correction",
+      "sha": "8473e7c78625"
+    },
+    "commit": {
+      "sha": "71adb25",
+      "dirty": false
+    },
+    "at": "2026-12-03T09:26:22+00:00",
+    "k": 5,
+    "cases_file": "grammar_core.jsonl",
+    "cases_sha": "8b6925019621"
+  },
+  "verified": null,
+  "unverified": {
+    "attempts": 50,
+    "cases": 10,
+    "pass_rate": 0.9,
+    "pass_all_k": 0.9,
+    "schema_validity": 1.0,
+    "detection_precision": 1.0,
+    "detection_recall": 1.0,
+    "correction_accuracy": 1.0,
+    "rule_accuracy": 0.875,
+    "false_alarm_rate": 0.0,
+    "mean_latency_ms": 1248.58,
+    "mean_input_tokens": 775.0,
+    "mean_output_tokens": 83.96
+  },
+  "by_rule": {
+    "ART_ACC_MASC": {
+      "attempts": 5,
+      "cases": 1,
+      "pass_rate": 1.0,
+      "pass_all_k": 1.0,
+      "schema_validity": 1.0,
+      "detection_precision": 1.0,
+      "detection_recall": 1.0,
+      "correction_accuracy": 1.0,
+      "rule_accuracy": 1.0,
+      "false_alarm_rate": null,
+      "mean_latency_ms": 1530.2,
+      "mean_input_tokens": 774.0,
+      "mean_output_tokens": 103.6
+    },
+    "ART_GENDER": {
+      "attempts": 10,
+      "cases": 2,
+      "pass_rate": 1.0,
+      "pass_all_k": 1.0,
+      "schema_validity": 1.0,
+      "detection_precision": 1.0,
+      "detection_recall": 1.0,
+      "correction_accuracy": 1.0,
+      "rule_accuracy": 1.0,
+      "false_alarm_rate": null,
+      "mean_latency_ms": 1347.1,
+      "mean_input_tokens": 774.5,
+      "mean_output_tokens": 94.5
+    },
+    "NONE": {
+      "attempts": 10,
+      "cases": 2,
+      "pass_rate": 1.0,
+      "pass_all_k": 1.0,
+      "schema_validity": 1.0,
+      "detection_precision": null,
+      "detection_recall": null,
+      "correction_accuracy": 1.0,
+      "rule_accuracy": null,
+      "false_alarm_rate": 0.0,
+      "mean_latency_ms": 439.1,
+      "mean_input_tokens": 775.0,
+      "mean_output_tokens": 24.0
+    },
+    "PREP_ACC_FIXED": {
+      "attempts": 5,
+      "cases": 1,
+      "pass_rate": 1.0,
+      "pass_all_k": 1.0,
+      "schema_validity": 1.0,
+      "detection_precision": 1.0,
+      "detection_recall": 1.0,
+      "correction_accuracy": 1.0,
+      "rule_accuracy": 1.0,
+      "false_alarm_rate": null,
+      "mean_latency_ms": 1314.0,
+      "mean_input_tokens": 775.0,
+      "mean_output_tokens": 93.0
+    },
+    "PREP_DAT_FIXED": {
+      "attempts": 10,
+      "cases": 2,
+      "pass_rate": 0.5,
+      "pass_all_k": 0.5,
+      "schema_validity": 1.0,
+      "detection_precision": 1.0,
+      "detection_recall": 1.0,
+      "correction_accuracy": 1.0,
+      "rule_accuracy": 0.5,
+      "false_alarm_rate": null,
+      "mean_latency_ms": 1422.2,
+      "mean_input_tokens": 775.5,
+      "mean_output_tokens": 100.0
+    },
+    "PREP_TWOWAY_DIR": {
+      "attempts": 5,
+      "cases": 1,
+      "pass_rate": 1.0,
+      "pass_all_k": 1.0,
+      "schema_validity": 1.0,
+      "detection_precision": 1.0,
+      "detection_recall": 1.0,
+      "correction_accuracy": 1.0,
+      "rule_accuracy": 1.0,
+      "false_alarm_rate": null,
+      "mean_latency_ms": 1628.4,
+      "mean_input_tokens": 775.0,
+      "mean_output_tokens": 102.0
+    },
+    "PREP_TWOWAY_LOC": {
+      "attempts": 5,
+      "cases": 1,
+      "pass_rate": 1.0,
+      "pass_all_k": 1.0,
+      "schema_validity": 1.0,
+      "detection_precision": 1.0,
+      "detection_recall": 1.0,
+      "correction_accuracy": 1.0,
+      "rule_accuracy": 1.0,
+      "false_alarm_rate": null,
+      "mean_latency_ms": 1596.4,
+      "mean_input_tokens": 776.0,
+      "mean_output_tokens": 104.0
+    }
+  },
+  "failures": [
+    {
+      "case": "prep-002",
+      "verified": false,
+      "rule_id": "PREP_DAT_FIXED",
+      "input": "Ich gehe zu die Schule.",
+      "expected": [
+        "Ich gehe zur Schule.",
+        "Ich gehe zu der Schule."
+      ],
+      "actual": {
+        "has_error": true,
+        "errors": [
+          {
+            "span": "zu die Schule",
+            "correction": "zur Schule",
+            "rule_id": "PREP_CONTRACTION",
+            "explanation": "Use the contraction 'zur' instead of 'zu die' when referring to school."
+          }
+        ],
+        "corrected_sentence": "Ich gehe zur Schule."
+      },
+      "error": null
+    },
+    {
+      "case": "prep-002",
+      "verified": false,
+      "rule_id": "PREP_DAT_FIXED",
+      "input": "Ich gehe zu die Schule.",
+      "expected": [
+        "Ich gehe zur Schule.",
+        "Ich gehe zu der Schule."
+      ],
+      "actual": {
+        "has_error": true,
+        "errors": [
+          {
+            "span": "zu die Schule",
+            "correction": "zur Schule",
+            "rule_id": "PREP_CONTRACTION",
+            "explanation": "The preposition 'zu' combined with 'die' is usually contracted to 'zur'."
+          }
+        ],
+        "corrected_sentence": "Ich gehe zur Schule."
+      },
+      "error": null
+    },
+    {
+      "case": "prep-002",
+      "verified": false,
+      "rule_id": "PREP_DAT_FIXED",
+      "input": "Ich gehe zu die Schule.",
+      "expected": [
+        "Ich gehe zur Schule.",
+        "Ich gehe zu der Schule."
+      ],
+      "actual": {
+        "has_error": true,
+        "errors": [
+          {
+            "span": "zu die Schule",
+            "correction": "zur Schule",
+            "rule_id": "PREP_CONTRACTION",
+            "explanation": "Use the contraction 'zur' instead of 'zu die' when referring to school."
+          }
+        ],
+        "corrected_sentence": "Ich gehe zur Schule."
+      },
+      "error": null
+    },
+    {
+      "case": "prep-002",
+      "verified": false,
+      "rule_id": "PREP_DAT_FIXED",
+      "input": "Ich gehe zu die Schule.",
+      "expected": [
+        "Ich gehe zur Schule.",
+        "Ich gehe zu der Schule."
+      ],
+      "actual": {
+        "has_error": true,
+        "errors": [
+          {
+            "span": "zu die Schule",
+            "correction": "zur Schule",
+            "rule_id": "PREP_CONTRACTION",
+            "explanation": "The preposition 'zu' combined with 'die' is usually shortened to 'zur'."
+          }
+        ],
+        "corrected_sentence": "Ich gehe zur Schule."
+      },
+      "error": null
+    },
+    {
+      "case": "prep-002",
+      "verified": false,
+      "rule_id": "PREP_DAT_FIXED",
+      "input": "Ich gehe zu die Schule.",
+      "expected": [
+        "Ich gehe zur Schule.",
+        "Ich gehe zu der Schule."
+      ],
+      "actual": {
+        "has_error": true,
+        "errors": [
+          {
+            "span": "zu die Schule",
+            "correction": "zur Schule",
+            "rule_id": "PREP_CONTRACTION",
+            "explanation": "The preposition 'zu' combined with 'die' is usually shortened to 'zur'."
+          }
+        ],
+        "corrected_sentence": "Ich gehe zur Schule."
+      },
+      "error": null
+    }
+  ]
+}
