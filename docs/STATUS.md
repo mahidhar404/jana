@@ -1,83 +1,126 @@
 # Status
 
+4 December 2026. Chroma is the store. DeepSeek writes the German; Gemma on this Mac
+is the fallback. The sixty-day story is written and exported. Local LoRA is stopped.
+
 ## Run it
 
 ```bash
-uv sync && npm install            # everything, and the pre-commit hook
-npm run dev                       # the app on http://127.0.0.1:8420
-uv run jana                       # the same session in the terminal
-npm run check                     # every check
+uv sync && npm install                 # everything, and the pre-commit hook
+ollama serve                           # embeddings only: nomic-embed-text
+npm run gemma:base                     # optional local fallback, port 8081
+npm run dev                            # the app on http://127.0.0.1:8420
+uv run jana                            # the same session in the terminal
+npm run check                          # ruff, pyright, pytest ≥80%, web tsc+build
 ```
 
-The app needs `ollama serve` with `gemma4:12b-mlx` and `nomic-embed-text` pulled. A
-remote model authors the German the learner learns from when its key is in `.env`
-(`ANTHROPIC_API_KEY`, `OPENROUTER_API_KEY` or `DEEPSEEK_API_KEY`, tried in that order);
-without one, Ollama does it. `/api/health` says which is in use.
+`.env` holds `DEEPSEEK_API_KEY` and is never committed. DeepSeek is tried first;
+Gemma (`mlx_lm.server`, `npm run gemma` or `npm run gemma:base`) answers when
+DeepSeek fails or the key is missing. `/api/health` reports both. Ollama is not
+a generation model any more.
 
-FastAPI serves the built web app. After a change in `web/src/`, `npm run check:web`
-rebuilds it; `cd web && npm run dev` serves it with hot reload on 5180.
+FastAPI serves the built web app from `backend/static/app/`. After a change in
+`web/src/`, `npm run check:web` rebuilds it; `cd web && npm run dev` serves it
+with hot reload on 5180.
+
+## Where things live
+
+| | |
+|---|---|
+| Store | `data/chroma/` via `backend/store.py`. Not in git |
+| History | `events`, `memory`, `story_runs`, `model_calls` — append-only |
+| Content | words, lexicon, clips, grammar, exercises, story — insert or replace |
+| Read model | a temporary SQL file built from Chroma at the first `db.connect()`, deleted at exit |
+| Models | DeepSeek, then Gemma. Claude and OpenRouter are gone |
+| Story | 60 days in Chroma and in `context/story.md` |
+| Training | `train/` is ready. No adapter has been kept. Do not start LoRA on this Mac unless Mahi asks |
+
+`model_calls` records calls that go through `authoring()` (the live app, the
+judge, the comparison). The workshop's `write_day` uses `tool_client()` and does
+not record those tool rounds yet.
+
+Ignored, and not to be committed: `.env`, `data/chroma/`, `data/models/`,
+`data/train/`, `data/story_build*.log`, `evals/runs/`.
+
+## The story
+
+`uv run python -m backend.storyline export` writes `context/story.md`.
+`uv run python -m backend.storyline report` prints the scores.
+`uv run python -m backend.storyline improve --from N --to M` reruns a range.
+
+The spine is code (`backend/storyplan.py`). The bible and the days are DeepSeek's,
+kept only when the vocabulary check passes and the judge prefers the new version.
+Day titles go through that same check. Mahi has not reviewed the story yet.
 
 ## The evals
 
 ```bash
-uv run -m evals check                                # validate the case files
-uv run -m evals run --model ollama --k 5             # writes evals/runs/<stamp>.json and .md
-uv run -m evals gate evals/runs/<stamp>.json         # compare with the baseline
-uv run -m evals baseline evals/runs/<stamp>.json     # commit a new baseline (ask first)
-uv run -m evals.bakeoff --provider ollama            # syllabus conformance of a model
+uv run -m evals check
+uv run -m evals run --model deepseek --k 5          # or --model gemma
+uv run -m evals gate evals/runs/<stamp>.json
+uv run -m evals baseline evals/runs/<stamp>.json    # ask first; writes a committed baseline
+uv run -m evals.bakeoff --provider deepseek         # or gemma
 ```
 
-**Baseline:** `gemma4:12b-mlx` on Ollama, commit 71adb25.
+Runs land in `evals/runs/`, which is gitignored.
+
+**Committed baseline:** `evals/baselines/ollama-gemma4-12b-mlx.json`, commit 71adb25.
 
 - 10 cases, k=5: 45 of 50 attempts pass (90%).
 - Schema validity is 100%; mean latency is about 1.25 s.
 - All five failures are `prep-002`.
 
-All ten cases are drafted and unverified, so the gate has nothing to gate yet and says so.
+**DeepSeek, measured 4 December, not promoted.**
+`evals/runs/2026-12-04T104943+0000-deepseek-deepseek-chat.json`, k=5, commit
+`4f8bb39` with a dirty tree. 48 of 50 attempts pass (96%). Schema validity is
+100%. Mean latency is 891 ms. Both failures are `prep-002`: the sentence
+"Ich gehe zur Schule." is the expected German, tagged `PREP_CONTRACTION` where
+the case wants `PREP_DAT_FIXED`. `evals gate` has no DeepSeek baseline file.
+The ten cases are still unverified drafts, so this run was not committed as a
+baseline.
 
 ## Rebuild the data
 
-`data/` is not in git. A fresh clone rebuilds it from the corpus, in this order:
+`data/` is not in git. The persistent store is `data/chroma/`. A process builds
+its SQL read model from that and deletes it on exit.
 
 ```bash
-uv run python -m backend.ingest              # glossaries and the Goethe Wortlisten
-uv run python -m backend.ingest.glosses      # English for every item
-uv run python -m backend.ingest.lemmas       # adjectives and adverbs the parsers missed
-uv run python -m backend.ingest.audit_vocab  # strike names and numbers from the harvest
-uv run python -m backend.ingest.grammar      # the grammar spine, linked to course lessons
-uv run python -m backend.project rebuild     # re-derive the learner model from the log
-uv run python -m backend.memory index        # embed anything not yet embedded
-uv run python -m backend.prefetch --want 4   # fill the exercise bank
-uv run python -m backend.ingest.clips --exam # Goethe listening audio into clips
-uv run python -m backend.audit               # read-only checks on the real data
+uv run python -m backend.ingest                 # corpus into the read model, then publish to Chroma
+uv run python -m backend.migrate_chroma         # one-shot copy from an old data/jana.db
+uv run python -m backend.project rebuild        # re-derive progress from the event log
+uv run python -m backend.storyline export       # context/story.md
 ```
+
+The pre-reset SQLite file, if kept, is
+`data/archive/jana-before-reset-2026-12-04.db`.
 
 ## What is built
 
-- **Learner model.** Event log, projection, FSRS, scheduler, session engine. Browser and
-  terminal front ends share it.
-- **Practice.**
-  - The 60-day story with generated, syllabus-checked dialogue.
-  - Flashcards and drills.
-  - The grammar spine in four drill shapes.
-  - All fifteen exam Teile.
-  - The scheduled tutor.
-  - 4,938 whisper-aligned clips of real German for Hören.
-- **Agent layer.**
-  - `agent/`: adapters for Ollama, Claude, DeepSeek and OpenRouter.
-  - A schema for every output, instructions as files, and a stub model.
-  - Reached only through `backend/agent_service.py`.
-- **Eval harness** for the correction task: cases, scoring, runner, report, baseline,
-  gate.
-- **Checks.**
-  - ruff and pyright are clean under the course's rule set.
-  - 265 tests pass, with coverage at 84.4% and nothing excluded. Every test runs on a
-    temporary database, a stub model and no embedder, and none needs the corpus.
-  - The web app type-checks and builds.
-  - lefthook runs the checks before every commit; a Claude Code hook refuses
-    `--no-verify`.
-- **Answers stay on the server** for every typed question: session questions, the four
-  grammar drills and dictation of a real recording. Each is marked by id.
+- **Learner model.** Event log in Chroma, FSRS, scheduler, session engine. The
+  read model is how the app joins and counts. Browser and terminal share it.
+- **Practice.** The 60-day story. Flashcards and drills. The grammar spine.
+  All fifteen exam Teile. The scheduled tutor. Whisper-aligned clips for Hören.
+- **Agent.** DeepSeek and Gemma only, schemas, instruction files, a stub model.
+  The backend reaches them only through `backend/agent_service.py`. The story
+  agent (`agent/storyteller.py`) researches with tools, then submits.
+- **Checks.** ruff and pyright are clean. 326 tests pass, coverage 83.79%,
+  nothing excluded. The web app type-checks and builds. Lefthook runs `npm run
+  check` before every commit.
+- **Answers stay on the server** for typed questions: session questions, the
+  grammar drills, and dictation of a real recording.
+
+## Open now
+
+- **(Mahi)** Read the sixty beats, `agent/instructions/story_judge.md`, and
+  `context/story.md`. The story is a draft until you do.
+- Workshop `write_day` tool rounds are not written to `model_calls`.
+- A failed episode send drops the draft; a failed flashcard grade is swallowed
+  and the card advances.
+- The live NPC check still lets a capitalised mid-sentence word through as a
+  name. The workshop does not.
+- The ten correction cases are unverified. Do not promote the DeepSeek run
+  until they are.
+- Local LoRA stays stopped until Mahi asks for a training pass.
 
 ## Open questions for Mahi
 
@@ -85,16 +128,17 @@ uv run python -m backend.audit               # read-only checks on the real data
   it. The brief of 30 October says late December 2026. Which is right?
 - **The `OTHER` rule** in `context/grammar_rules.toml` was added by Claude for errors
   outside the taxonomy. It needs your approval.
-- **`prep-002`.** "Ich gehe zu die Schule." Gemma corrects it to "zur Schule" and tags
-  PREP_CONTRACTION; the case expects PREP_DAT_FIXED. Both readings are defensible. The
-  label is your call. Confidence in the German: high that "zur Schule" is right.
+- **`prep-002`.** "Ich gehe zu die Schule." Gemma and DeepSeek correct it to "zur Schule"
+  and tag PREP_CONTRACTION; the case expects PREP_DAT_FIXED. Both readings are defensible.
+  The label is your call. Confidence in the German: high that "zur Schule" is right.
 - **The scorer.** `evals/scoring.py` was drafted by Claude. Review it before any case is
   marked verified.
 - **The cases.** All ten were drafted by Claude. The brief asks for 50 of your own.
 
-## Known issues
+## Earlier review, not re-checked after the rebuild
 
-The fresh-subagent review of this branch raised these; they are not yet fixed.
+These were raised before 4 December. They are listed so they are not forgotten.
+They were not all re-tested against the Chroma store.
 
 **Learner-facing**
 
