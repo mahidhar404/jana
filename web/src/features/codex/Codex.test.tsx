@@ -66,7 +66,7 @@ const book: CodexData = {
 it("lists every story day and hides an unwritten one", async () => {
   const user = userEvent.setup();
   render(<Codex book={book} />);
-  await user.click(screen.getByRole("button", { name: copy.codex.people }));
+  await user.click(screen.getByRole("tab", { name: copy.codex.people }));
 
   const roster = screen.getByRole("region", { name: copy.codex.byDay });
   expect(roster.querySelectorAll("li")).toHaveLength(60);
@@ -84,7 +84,7 @@ it("lists every story day and hides an unwritten one", async () => {
   expect(locked).toHaveClass("is-locked");
   expect(locked).toHaveTextContent(copy.codex.neverSeen);
 
-  await user.click(screen.getByRole("button", { name: copy.codex.places }));
+  await user.click(screen.getByRole("tab", { name: copy.codex.places }));
   const places = screen.getByRole("region", { name: copy.codex.byDay });
   expect(places.querySelectorAll("li")).toHaveLength(60);
   expect(screen.getByRole("heading", { name: copy.codex.locations })).toBeInTheDocument();

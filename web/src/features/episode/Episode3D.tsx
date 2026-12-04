@@ -7,9 +7,8 @@
  * waiting for an answer.
  *
  * German stays on screen — the line persists in the caption plate rather than
- * being cleared when the next turn arrives. English is behind a tap: the
- * word-tap lookup already exists, and putting the gloss next to the German
- * trains the eye to skip the sentence.
+ * being cleared when the next turn arrives. English sits under that line,
+ * smaller, so the sentence is what you read and the meaning is still there.
  */
 
 import { useEffect, useMemo, useState } from "react";
@@ -69,7 +68,6 @@ export function Episode3D({
   // A line takes time to say. Holding the speaking flag for its duration is
   // what keeps the jaw moving for the right length rather than a fixed beat.
   const [speaking, setSpeaking] = useState(false);
-  const [showEn, setShowEn] = useState(false);
   useEffect(() => {
     if (awaitingInput || !turn?.de) { setSpeaking(false); return; }
     setSpeaking(true);
@@ -77,7 +75,6 @@ export function Episode3D({
     const timer = setTimeout(() => setSpeaking(false), ms);
     return () => clearTimeout(timer);
   }, [turn?.de, turn?.ord, awaitingInput]);
-  useEffect(() => { setShowEn(false); }, [turn?.ord]);
 
   const actors: StageActors = {
     left: {
@@ -105,9 +102,12 @@ export function Episode3D({
       />
 
       <div className="ep__hud">
-        <span className="hchip" style={{ pointerEvents: "auto" }}>
-          {copy.journey.day(story.day_number)} ·{" "}
-          <GermanText text={story.title} onWord={onWord} as="span" inherit />
+        <span className="ep__title">
+          <span className="hchip">
+            {copy.journey.day(story.day_number)} ·{" "}
+            <GermanText text={story.title} onWord={onWord} as="span" inherit />
+          </span>
+          {story.title_en ? <span className="ep__title-en">{story.title_en}</span> : null}
         </span>
         <span className="hchip hchip--r">
           {copy.episode.turnOf(story.turns_used, story.turns_target)}
@@ -120,24 +120,9 @@ export function Episode3D({
             {turn.speaker === "learner" ? copy.episode.you : story.npc}
           </span>
           <GermanText text={turn.de} onWord={onWord} className="plate__de" />
+          {turn.en ? <p className="plate__en">{turn.en}</p> : null}
           {isUnchecked(turn) ? (
             <p className="plate__unchecked">{copy.provenance.unvalidated}</p>
-          ) : null}
-          {turn.en ? (
-            showEn ? (
-              <>
-                <p className="plate__en">{turn.en}</p>
-                <button type="button" className="plate__enbtn"
-                        onClick={() => setShowEn(false)}>
-                  {copy.episode.hideEnglish}
-                </button>
-              </>
-            ) : (
-              <button type="button" className="plate__enbtn"
-                      onClick={() => setShowEn(true)}>
-                {copy.episode.showEnglish}
-              </button>
-            )
           ) : null}
           {turn.correction ? (
             <p className="plate__fix">{copy.episode.corrected}: {turn.correction}</p>

@@ -386,7 +386,7 @@ h2{margin:0 0 var(--s1); font-family:var(--font-display);
 .tok:hover, .tok:focus-visible{color:var(--gold); border-bottom-color:var(--gold);
   outline:none}
 .tok__tip{
-  position:absolute; left:50%; bottom:calc(100% + 8px); transform:translateX(-50%);
+  position:absolute; left:50%; top:calc(100% + 6px); transform:translateX(-50%);
   padding:6px 10px; border-radius:8px; white-space:nowrap; pointer-events:none;
   background:rgba(8,10,18,.96); color:var(--ink); border:1px solid var(--line-2);
   font-family:var(--font-ui, inherit); font-size:13px; font-weight:500;
@@ -587,6 +587,9 @@ h2{margin:0 0 var(--s1); font-family:var(--font-display);
   box-shadow:0 0 24px -8px rgba(255,158,61,.6)}
 .exam__instruction{font-size:15.5px; font-weight:500; line-height:1.55;
   border-left:3px solid var(--saffron); padding-left:var(--s3); margin:0 0 var(--s5)}
+.exam__pair{margin:0 0 var(--s5)}
+.exam__pair .exam__instruction{margin:0}
+.exam__en{margin:6px 0 0}
 
 /* ---- Lesen Teil 3: ads and matching */
 .ads{display:grid; gap:var(--s3); grid-template-columns:repeat(auto-fit,minmax(232px,1fr));
@@ -789,6 +792,7 @@ h2{margin:0 0 var(--s1); font-family:var(--font-display);
   padding:0 var(--s2); border-radius:4px 4px 0 0; transition:background var(--fast)}
 .gap:focus{background:rgba(255,158,61,.2)}
 .ginstr{font-size:14px; color:var(--gold); margin:var(--s3) 0}
+.ginstr__en{display:block; margin-top:4px; color:var(--ink-2); font-weight:400}
 .orderline{min-height:56px; display:flex; flex-wrap:wrap; gap:var(--s2); align-items:center;
   background:var(--surface); border:1px dashed var(--line-2); border-radius:var(--r-md);
   padding:var(--s3)}
@@ -838,6 +842,10 @@ h2{margin:0 0 var(--s1); font-family:var(--font-display);
 
 .ep__hud{position:absolute;top:var(--s4);left:var(--s4);right:var(--s4);
   display:flex;justify-content:space-between;pointer-events:none;z-index:4}
+.ep__title{display:flex;flex-direction:column;align-items:flex-start;gap:4px;
+  pointer-events:auto;max-width:min(440px,62%)}
+.ep__title-en{font-size:13px;line-height:1.35;color:var(--ink-2);letter-spacing:0;
+  text-transform:none;padding-left:2px}
 .hchip{font-family:var(--font-mono);font-size:11px;letter-spacing:.1em;
   text-transform:uppercase;background:rgba(6,8,14,.62);border:1px solid var(--line);
   border-radius:var(--r-full);padding:6px 13px;color:var(--ink-2);
@@ -860,10 +868,6 @@ h2{margin:0 0 var(--s1); font-family:var(--font-display);
   letter-spacing:.16em;text-transform:uppercase;color:var(--gold);margin-bottom:var(--s2)}
 .plate__de{margin:0;font-size:20px;font-weight:500;line-height:1.5;letter-spacing:-.005em}
 .plate__en{margin:var(--s3) 0 0;font-size:14.5px;color:var(--ink-2);line-height:1.5}
-.plate__enbtn{display:block;margin:var(--s3) 0 0;background:none;border:none;
-  padding:0;cursor:pointer;font-family:var(--font-mono);font-size:11px;
-  letter-spacing:.12em;text-transform:uppercase;color:var(--ink-3)}
-.plate__enbtn:hover{color:var(--ink)}
 .plate__fix{margin:var(--s3) 0 0;font-size:13px;color:var(--gold);
   border-left:2px solid var(--gold);padding-left:var(--s3);line-height:1.45}
 
@@ -919,7 +923,7 @@ h2{margin:0 0 var(--s1); font-family:var(--font-display);
   letter-spacing:-.03em; margin:0 0 var(--s2); line-height:1.15}
 
 .act{margin:var(--s6) 0}
-.act__head{display:flex; justify-content:space-between; align-items:baseline;
+.act__head{display:flex; flex-direction:column; align-items:flex-start; gap:2px;
   margin-bottom:var(--s4); padding:0 8%}
 .act__name{font-family:var(--font-display); font-weight:700; font-size:var(--t-md)}
 .act__place{font-size:var(--t-xs); color:var(--ink-3)}
@@ -1029,7 +1033,7 @@ h2{margin:0 0 var(--s1); font-family:var(--font-display);
 .codex__section{font-family:var(--font-display); font-size:18px; margin:var(--s5) var(--s4) var(--s3)}
 .codex__days{margin-bottom:var(--s5)}
 .codex__list{list-style:none; padding:0; margin:0}
-.codex__list li{display:flex; flex-wrap:wrap; justify-content:space-between; gap:var(--s3);
+.codex__list li{display:flex; flex-direction:column; align-items:flex-start; gap:4px;
   padding:12px 4px; border-bottom:1px solid var(--line)}
 .codex__about{flex-basis:100%; margin:0; color:var(--ink-2); font-size:13px; line-height:1.5}
 .codex__list li.is-locked b{color:var(--ink-3)}
