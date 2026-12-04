@@ -46,7 +46,10 @@ Episode / Codex / Exam / Me screens.
   A failed send leaves the typed line in the box.
 - **Flashcards** still schedule with FSRS; day vocabulary comes from the plan.
   A failed grade stays on that card and says so.
-- **Codex** lists the bible's people and places; unmet ones show as `???`.
+- **Codex** lists the bible's people and places, and (from `478f511`) every
+  day's place and people under "All 60 days". A cast entry unlocks when its
+  day has been written, including a day the learner has not played. Until then
+  the name is `???`.
 - **Exam** modules stay day-anchored.
 - **Me** shows due / answered / tracked / exam-day forecast, and which of
   DeepSeek or Gemma is up.
@@ -55,9 +58,10 @@ Episode / Codex / Exam / Me screens.
 
 These are not incomplete code — they need your judgement:
 
-1. **Story.** Kept `378216d` (Yogesh, 4 December). It is on `origin/main`. The
-   PLAN story-review box is closed for that tip. Rerun `improve` only when you
-   want further edits.
+1. **Story.** Kept `378216d` (Yogesh, `ff50ebb`). It is an ancestor of tip
+   `478f511` on `origin/main`. The PLAN box records that keep. A revert, another
+   `improve`, and a fresh read of `context/story.md` stay with you. The team
+   does not start them (`docs/HANDOFF.md`).
 2. **Fine-tuning.** Local LoRA was stopped because it pinned the GPU. When you
    want an adapter: cloud GPU, or leave Gemma untrained. The gate will only keep
    an adapter that matches the base on the correction evals. Still skipped.
@@ -145,4 +149,8 @@ bundle was rebuilt on this commit.
 | `GET /api/storyline` | 200. `days_written` 60, mean score 0.8069 |
 | `GET /` | 200. Built index |
 
-No journey / codex / story wiring bugs were found.
+No journey / codex / story wiring bugs were found in that pass.
+
+That smoke predates `378216d` (mean was still 0.8069) and `478f511` (Codex
+then kept unmet cast locked, and had no day roster). It is a record of that
+run, not a description of the tip.

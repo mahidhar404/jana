@@ -29,6 +29,7 @@ export function JourneyMap({ journey }: { journey: Journey | null }) {
       <header className="reise__hero">
         <p className="reise__kicker">{copy.app.tagline}</p>
         <h1 className="reise__title">{copy.journey.dayOf(journey.today, journey.total_days)}</h1>
+        <p className="muted">{copy.journey.lead}</p>
         <p className="muted">
           {copy.journey.wordsToGo(journey.words_to_b1)}
           {journey.due_today ? ` · ${copy.status.due(journey.due_today)}` : ""}
@@ -58,8 +59,9 @@ function ActBand({
   return (
     <section className="act">
       <header className="act__head">
-        <span className="act__name">{copy.journey.act(act.id, act.name)}</span>
-        <span className="act__place">{act.place}</span>
+        <GermanText text={act.place} onWord={onWord} as="span"
+                    className="act__name" inherit />
+        <span className="act__place">{copy.journey.act(act.id, act.name)}</span>
       </header>
       <div className="act__path">
         <svg className="act__line" viewBox="0 0 100 100" preserveAspectRatio="none"

@@ -9,7 +9,7 @@
     "check": "npm run check:python && npm run check:web",
     "check:python": "uv run ruff format --check && uv run ruff check && uv run pyright && uv run pytest --cov",
     "check:web": "npm --prefix web run check",
-    "evals": "uv run -m evals run --model ollama --k 5",
+    "evals": "uv run -m evals run --model gemma --k 5",
     "gemma": "uv run mlx_lm.server --model data/models/gemma4-12b-base --adapter-path data/models/adapters/current --host 127.0.0.1 --port 8081",
     "gemma:base": "uv run mlx_lm.server --model data/models/gemma4-12b-base --host 127.0.0.1 --port 8081",
     "train": "uv run python -m train.dataset && uv run python -m train.run"

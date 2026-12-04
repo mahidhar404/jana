@@ -174,6 +174,18 @@ def ask_german[T: BaseModel](
         output, error = parse(generation.text, schema)
         if output is None:
             answer = Answer(None, generation, attempt, error, rejected)
+            # A later attempt can succeed. The failed parse still has to be in the
+            # log, or a retry hides the reply that did not match the schema.
+            trace.record(
+                trace.Call(
+                    schema.__name__,
+                    generation,
+                    _prompt_text(prompt),
+                    passed=False,
+                    attempts=attempt,
+                    error=error,
+                )
+            )
             messages = [
                 *messages,
                 {"role": "assistant", "content": generation.text},
@@ -199,26 +211,25 @@ def ask_german[T: BaseModel](
             )
         rejected.extend(report.unknown)
         answer = Answer(None, generation, attempt, "German outside the syllabus", rejected)
+        named = ", ".join(report.unknown[:6])
+        trace.record(
+            trace.Call(
+                schema.__name__,
+                generation,
+                _prompt_text(prompt),
+                passed=False,
+                attempts=attempt,
+                error=f"German outside the syllabus: {named}" if named else answer.error,
+            )
+        )
         messages = [
             *messages,
             {"role": "assistant", "content": generation.text},
             {
                 "role": "user",
-                "content": f"Too advanced: {', '.join(report.unknown[:6])}. "
-                "Rewrite with simple A1-A2 words only.",
+                "content": f"Too advanced: {named}. Rewrite with simple A1-A2 words only.",
             },
         ]
-    if answer.generation.model:
-        trace.record(
-            trace.Call(
-                schema.__name__,
-                answer.generation,
-                _prompt_text(prompt),
-                passed=False,
-                attempts=answer.attempts,
-                error=answer.error,
-            )
-        )
     return answer
 
 

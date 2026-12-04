@@ -65,7 +65,7 @@ before it is committed.
 ## Evals
 
 - A change to an instruction, a schema, a model or the correction task is not done until
-  `uv run -m evals run --model ollama --k 5` has run and its report has been read.
+  `uv run -m evals run --model gemma --k 5` has run and its report has been read.
 - `uv run -m evals gate <run.json>` compares a run with the committed baseline. A
   regression on verified cases fails, and is fixed in the code, never in the cases.
 - `uv run -m evals baseline <run.json>` commits a new baseline, only from a clean

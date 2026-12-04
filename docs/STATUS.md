@@ -52,11 +52,20 @@ Ignored, and not to be committed: `.env`, `data/chroma/`, `data/models/`,
 
 The spine is code (`backend/storyplan.py`). The bible and the days are DeepSeek's,
 kept only when the vocabulary check passes and the judge prefers the new version.
-Day titles go through that same check. **Keep `378216d`** (Yogesh, 4 December):
+Day titles go through that same check. **Keep `378216d`** (Yogesh, `ff50ebb`):
 days 6, 36, 3 and 35 replaced; mean 0.8069 → 0.8096; day 6 in `context/story.md`
-is score 0.775, version 3. That commit is an ancestor of current `origin/main`
-and is the accepted story tip for review. The keep-or-revert hold is lifted;
-further `improve` is allowed when asked.
+is score 0.775, version 3. That commit is an ancestor of tip `478f511`. A
+revert or another `improve` waits for Mahi. The team does not start either.
+
+## Codex
+
+`GET /api/codex` returns the bible cast, the places, and one row per day.
+`journey.codex` unlocks a person or place when a written plan exists for their
+first day, including a day the learner has not played (`478f511`). The People
+and Places tabs list that roster under "All 60 days"
+(`web/src/features/codex/Codex.tsx`). A cast entry whose day is not written
+still shows as `???`. Journey still hides future missions. Whether the learner
+should see unplayed days is open; the code on the tip already shows them.
 
 ## The evals
 
@@ -109,24 +118,32 @@ The pre-reset SQLite file, if kept, is
 - **Agent.** DeepSeek and Gemma only, schemas, instruction files, a stub model.
   The backend reaches them only through `backend/agent_service.py`. The story
   agent (`agent/storyteller.py`) researches with tools, then submits.
-- **Checks.** ruff and pyright are clean. 330 tests pass, coverage 83.93%,
-  nothing excluded. The web app type-checks, eight vitest cases cover a failed
-  episode send, a failed flashcard grade, and failed loads, and the production
-  bundle builds. Lefthook runs `npm run check` before every commit.
+- **Checks.** Last full `npm run check` written down: ruff and pyright clean,
+  330 tests, coverage 83.93%, nothing excluded, eight vitest cases (failed
+  episode send, failed flashcard grade, failed loads), production bundle built.
+  That figure is from the load-failure commit (`c050afe` / the DONE note the
+  same day). `478f511` changed Codex and `backend/tests/test_journey.py`. This
+  handoff did not re-run the suite. Lefthook runs `npm run check` before a
+  commit that touches Python or `web/`.
 - **Answers stay on the server** for typed questions: session questions, the
   grammar drills, and dictation of a real recording.
 
 ## Open now
 
-- Story keep/`378216d` and the story-review PLAN box are closed (Yogesh,
-  4 December). Tip includes that commit.
-- The ten correction cases are still `verified: false`. Do not promote a
-  DeepSeek baseline until they are marked verified (BRIEF §5). The existing
-  k=5 run is also dirty (`4f8bb39`), so `evals baseline` refuses it until a
-  clean rerun after verification. Automation today: `evals check` →
+Team split, priorities, and file zones: `docs/HANDOFF.md`.
+
+- Story keep of `378216d` is the recorded decision (Yogesh, `ff50ebb`). Tip
+  `478f511` includes it. A revert, another `improve`, and a fresh read of
+  `context/story.md` stay with Mahi.
+- Codex on this tip lists all sixty days and unlocks people and places when
+  the day is written, including days the learner has not played.
+- The ten correction cases are still `verified: false`. A DeepSeek baseline
+  waits until Mahi marks them verified (BRIEF §5). The existing k=5 run is
+  also dirty (`4f8bb39`), so `evals baseline` refuses it until a clean rerun
+  after verification. Automation today: `evals check` →
   `grammar_core.jsonl: 10 cases, 0 verified`; both DeepSeek failures are
   `prep-002` sentence OK, rule id `PREP_CONTRACTION` vs case `PREP_DAT_FIXED`.
-- Local LoRA stays stopped. It was not started in this pass.
+- Local LoRA stays stopped. It was not started on this tip.
 
 ## Open questions for Mahi
 

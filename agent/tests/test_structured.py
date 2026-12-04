@@ -1,5 +1,6 @@
 from dataclasses import dataclass, field
 
+from agent import trace
 from agent.models import Generation
 from agent.schemas import CorrectionResult, NpcLine, SchreibenGrade, json_schema
 from agent.structured import Prompt, ask, ask_german, german_strings, parse
@@ -69,6 +70,31 @@ def test_german_that_never_passes_is_given_up_on() -> None:
     assert not answer.ok
     assert answer.attempts == 3
     assert answer.error == "German outside the syllabus"
+
+
+def test_every_german_attempt_is_recorded_including_a_later_success() -> None:
+    seen: list[dict] = []
+    trace.set_recorder(seen.append)
+    stub = StubModel([{"de": "Die Quantenmechanik", "en": "x"}, {"de": "Hallo", "en": "Hello"}])
+
+    def check(text: str) -> Check:
+        return Check(False, ["Quantenmechanik"]) if "Quanten" in text else Check(True)
+
+    answer = ask_german(stub, Prompt("system", "go"), NpcLine, check, lambda o: [o.de])
+    assert answer.ok
+    assert [row["passed"] for row in seen] == [False, True]
+    assert [row["attempts"] for row in seen] == [1, 2]
+    assert "Quantenmechanik" in seen[0]["error"]
+
+
+def test_a_syllabus_rejection_is_recorded_on_every_attempt() -> None:
+    seen: list[dict] = []
+    trace.set_recorder(seen.append)
+    stub = StubModel([{"de": "Quanten", "en": "x"}] * 3)
+    answer = ask_german(stub, Prompt("s", "go"), NpcLine, lambda t: Check(False, ["Quanten"]))
+    assert not answer.ok
+    assert len(seen) == 3
+    assert all(row["passed"] is False for row in seen)
 
 
 def test_english_fields_are_not_checked_as_german() -> None:
