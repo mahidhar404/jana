@@ -1,0 +1,114 @@
+# What was built — 4 December 2026
+
+A plain reading of the work on `main` after the Chroma rebuild and the sixty-day
+story. For the checklist that drove it, see `docs/PLAN.md`. For why each choice
+was made, see `docs/DECISIONS.md`.
+
+## In one sentence
+
+Jana now keeps everything in one Chroma workspace, talks to DeepSeek (with Gemma
+as a local fallback), writes and judges a sixty-day romance-and-settling story
+before the learner arrives, and serves that story through the existing Journey /
+Episode / Codex / Exam / Me screens.
+
+## Architecture that landed
+
+| Piece | What it is |
+|---|---|
+| `backend/store.py` | The only module that writes Chroma. Content is replaceable; `events`, `memory`, `story_runs` and `model_calls` are append-only |
+| `backend/readmodel.py` | At each process start, builds a temporary SQL copy from Chroma (~1 s) so the old join/count queries still work |
+| `backend/migrate_chroma.py` | One-shot copy from the old SQLite into Chroma. The old file is in `data/archive/` |
+| `agent/models.py` | DeepSeek and Gemma only. Claude and OpenRouter are gone |
+| `agent/storyteller.py` | Agentic RAG: research tools, then submit, with a hard cut after research rounds |
+| `backend/storyline.py` | Offline workshop: write → check → judge → head-to-head gate → keep or discard |
+| `backend/storyplan.py` | Hand-written 60-beat spine; reads the bible and day plans from Chroma |
+| `agent/trace.py` + `model_calls` | Every live model call is recorded for cost and for future Gemma training |
+| `train/` | Dataset builder, LoRA runner, eval gate, nightly job — code ready; local training stopped at your request |
+
+## The sixty-day story
+
+- Spine (acts, Goethe topics, beats) is code.
+- Bible (cast, places, day outlines) is DeepSeek's, inside that spine.
+- Each day: eight new words by meaning and level, review words at expanding
+  intervals, one grammar focus, an opening scene that must pass the vocabulary
+  check and use at least half its target words.
+- A day is kept only if the computed checks pass and DeepSeek-as-judge either
+  has no champion yet, or the challenger wins head-to-head in both orders (or
+  splits and scores higher).
+- Read it with `uv run python -m backend.storyline export` → `context/story.md`.
+- Improve any range later with `uv run python -m backend.storyline improve --from N --to M`.
+
+## Screens on the new store
+
+- **Journey** shows each day's mission once unlocked; future days stay blank.
+- **Episode** opens from the stored plan; the mission sits above the composer.
+- **Flashcards** still schedule with FSRS; day vocabulary comes from the plan.
+- **Codex** lists the bible's people and places; unmet ones show as `???`.
+- **Exam** modules stay day-anchored.
+- **Me** shows due / answered / tracked / exam-day forecast, and which of
+  DeepSeek or Gemma is up.
+
+## What you still do by hand
+
+These are not incomplete code — they need your judgement:
+
+1. **Read** `context/story.md`, the spine in `backend/storyplan.py`, and the
+   rubric in `agent/instructions/story_judge.md`. Change anything that feels wrong
+   and rerun `improve` on those days.
+2. **Fine-tuning.** Local LoRA was stopped because it pinned the GPU. When you
+   want an adapter: cloud GPU, or leave Gemma untrained. The gate will only keep
+   an adapter that matches the base on the correction evals.
+3. **Eval cases.** All ten correction cases are still drafts. Verify them before
+   trusting a baseline. Re-running the baseline on DeepSeek is
+   `uv run -m evals run --model deepseek --k 5`.
+4. **Open questions** in `docs/STATUS.md` (exam date, `OTHER` rule, `prep-002`).
+
+## How to run it
+
+```bash
+uv sync && npm install
+ollama serve                                          # embeddings: nomic-embed-text
+npm run gemma:base                                    # optional local fallback
+npm run dev                                           # http://127.0.0.1:8420
+uv run python -m backend.storyline report             # story scores
+uv run python -m backend.storyline export             # context/story.md
+npm run check                                         # ruff, pyright, pytest ≥80%, web
+```
+
+`.env` needs `DEEPSEEK_API_KEY`. Data lives under `data/chroma/` and is never
+committed.
+
+## Checks at ship
+
+- Python tests pass with coverage at or above 80%.
+- Ruff and pyright are clean under the course rule set.
+- The web app type-checks and builds into `backend/static/app/`.
+- Lefthook refuses a commit that skips the checks.
+
+## What deliberately was not done
+
+- Restarting LoRA training on this Mac.
+- Publishing adapters trained on purchased course audio.
+- Rewriting every SQL-reading module into pure Python over events (the read
+  model was the chosen answer — see DECISIONS).
+- Building the Stage-4 MCP server from the original brief.
+
+## Smoke test
+
+Hit on 4 December 2026 against the running app at `http://127.0.0.1:8420`
+(uvicorn pid 1194, reused, no reload). `storyplan.all_days()` is 60. Frontend
+sources were not newer than `backend/static/app/`, so the Vite bundle was
+not rebuilt.
+
+| Request | Result |
+|---|---|
+| `GET /api/health` | 200. DeepSeek up (`deepseek-chat`); Gemma down |
+| `GET /api/journey` | 200. 60 days, 6 acts, all `written`. Today is day 1 with a non-empty mission. 59 locked days have empty missions |
+| `GET /api/journey/day/1` | 200. Mission present. Eight activities (episode through due) |
+| `GET /api/journey/day/30` and `/60` | 200. Locked, empty mission, no activities |
+| `GET /api/codex` | 200. 13 bible people (Frau Schulz … Priya Nair) and 16 places (Flughafen BER … Standesamt Mitte). Unmet entries stay locked |
+| `GET /api/story?day=1` | 200. Mission, title, NPC, and turns. No 500 |
+| `GET /api/storyline` | 200. `days_written` 60, mean score 0.7983 |
+| `GET /` | 200. Built index, title *Jana — India → Berlin* |
+
+No journey / codex / story wiring bugs were found; nothing in the app was changed.
