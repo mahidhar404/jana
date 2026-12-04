@@ -21,7 +21,18 @@ export function ActivityRack({ detail }: { detail: DayDetail | null }) {
   if (day.state === "locked") {
     return (
       <div className="rack rack--locked">
-        <p className="muted">{copy.journey.lockedHint(day.day)}</p>
+        <header className="rack__head">
+          <p className="reise__kicker">{copy.journey.day(day.day)}</p>
+          <h1 className="reise__title">
+            <GermanText text={day.title} onWord={setTapped} as="span" inherit />
+          </h1>
+          {day.title_en ? <p className="muted">{day.title_en}</p> : null}
+          <p className="muted">{copy.journey.lockedHint(day.day)}</p>
+        </header>
+        <button type="button" className="btn btn--ghost btn--quiet"
+                onClick={() => go({ name: "codex", focus: "days", day: day.day })}>
+          {copy.journey.reviewStory}
+        </button>
       </div>
     );
   }
@@ -39,6 +50,7 @@ export function ActivityRack({ detail }: { detail: DayDetail | null }) {
           {copy.journey.day(day.day)} ·{" "}
           <GermanText text={day.title} onWord={setTapped} as="span" inherit />
         </h1>
+        {day.title_en ? <p className="muted">{day.title_en}</p> : null}
         <p className="muted">
           <GermanText text={`${day.setting} · ${day.npc}`} onWord={setTapped}
                       as="span" inherit />
