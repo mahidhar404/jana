@@ -42,6 +42,12 @@ check guard-bash.sh "$(b 'rm -rf data/raw/goethe')"                      DENY  "
 check guard-bash.sh "$(b 'git push --force origin main')"                DENY  "force push"
 check guard-bash.sh "$(b 'git push -f origin main')"                     DENY  "force push, short flag"
 check guard-bash.sh "$(b 'git add data/jana.db')"                        DENY  "stage the database"
+check guard-bash.sh "$(b 'git add data/chroma/chroma.sqlite3')"          DENY  "stage chroma"
+check guard-bash.sh "$(b 'git add data/README.md data/models/adapters')" DENY  "stage a private path beside the readme"
+check guard-bash.sh "$(b 'rm -rf data/chroma')"                          DENY  "delete chroma history"
+check guard-bash.sh "$(b 'rm -rf data/archive')"                         DENY  "delete the archived learner db"
+check guard-bash.sh "$(b 'git add data/README.md')"                      ALLOW "stage the data layout note"
+check guard-bash.sh "$(b 'git add data/raw/.gitkeep')"                   ALLOW "stage the raw placeholder"
 check guard-bash.sh "$(b 'git commit --no-verify -m x')"                 DENY  "skip the pre-commit hook"
 check guard-bash.sh "$(b 'git commit -nm x')"                            DENY  "skip the hook, short flag"
 check guard-bash.sh "$(b 'git commit -m "no-verify is banned"')"         ALLOW "commit message mentioning the flag"
@@ -76,12 +82,22 @@ check post-python.sh "$(jq -nc '{tool_name:"Write",tool_input:{file_path:"/tmp/j
 echo
 echo "=== session-start.sh — live state injection ==="
 out=$(.claude/hooks/session-start.sh 2>&1)
-if echo "$out" | grep -q "events:"; then
-  printf "  ok    NOTE   injects live database counts\n"; pass=$((pass+1))
+# A checkout with chroma must inject counts. A checkout without it (a fresh
+# clone, a worktree) must say the workspace is absent. Requiring counts
+# everywhere makes the self-test depend on learner data that is not in git.
+if [ -f data/chroma/chroma.sqlite3 ]; then
+  if echo "$out" | grep -q "events:"; then
+    printf "  ok    NOTE   injects live database counts\n"; pass=$((pass+1))
+  else
+    printf "  FAIL  no database counts in output\n"; fail=$((fail+1))
+    printf '%s\n' "$out" | sed 's/^/        | /'
+  fi
+elif echo "$out" | grep -Eq "workspace absent|chroma absent|chroma: present"; then
+  printf "  ok    NOTE   no chroma here; the hook says so\n"; pass=$((pass+1))
 else
-  printf "  FAIL  no database counts in output\n"; fail=$((fail+1))
+  printf "  FAIL  chroma missing and the hook did not say so\n"; fail=$((fail+1))
+  printf '%s\n' "$out" | sed 's/^/        | /'
 fi
-printf '%s\n' "$out" | sed 's/^/        | /'
 
 echo
 echo "======================================================"

@@ -18,31 +18,30 @@ can make.
 Cost: every state change must be expressible as an event. That constraint is the price
 and it is worth paying.
 
-## Three-tier model routing
+## Where a model is allowed
 
-Split by **who can detect the error**, not by cost:
+Split by **who can detect the error**, not by cost. Scheduling, grading and
+matching are plain code (`fsrs`, `scheduler`, `grader`, `lexicon`, `core`).
+A model call there is a defect, however well it performs: the learner cannot
+check that work.
 
-| Tier | Used for | Why |
-|---|---|---|
-| Plain code (~90%) | Scheduling, grading, matching | Deterministic, testable, instant. A model here adds only risk. |
-| Local Ollama | Corrections, labels, low-stakes variation | Free, private, measured by `evals/`, and its output is checked anyway |
-| Strongest remote | Authored German, Schreiben grading | The learner cannot detect subtly wrong German; the stronger model plus validation is the only safe path |
+Every other task tries DeepSeek, then Gemma on this Mac (`agent/models.py`,
+`PREFERENCE`). Ollama serves embeddings (`nomic-embed-text`). Both language
+models speak the OpenAI chat API. Every call goes through
+`backend/agent_service.py`. `agent/` holds the clients, instructions and
+schemas and does not import `backend`.
 
-The remote is the first of Anthropic, OpenRouter and DeepSeek whose key is in `.env`
-(`agent/models.py`), with Ollama as the fallback. Every call goes through
-`backend/agent_service.py`; `agent/` holds the clients, instructions and schemas and
-knows nothing of the backend.
-
-Corollary: **a model call in the scheduler or the deterministic grader is a defect**,
-however well it performs. The learner cannot check that work.
-
-The full set of decisions, with alternatives and when to revisit, is
-`docs/DECISIONS.md`; the rules that follow from them are `docs/CODE_STANDARDS.md`.
+The directory map is `docs/STRUCTURE.md`. The decisions, with alternatives and
+when to revisit, are `docs/DECISIONS.md`. The rules that follow from them are
+`docs/CODE_STANDARDS.md`.
 
 ## Reference material
 
+- **`docs/STRUCTURE.md`** — the directory map and who owns each tree. Read before
+  moving files.
 - **`reference/decisions.md`** — the standing decisions with their reasoning and their
-  cost. Read before proposing a structural change.
+  cost. Read before proposing a structural change. Where that file and
+  `docs/DECISIONS.md` disagree, `docs/DECISIONS.md` wins.
 - **`reference/bugs.md`** — bugs that produced a rule, and what class each belongs to.
   Read when something behaves impossibly; the answer is often already here.
 - **`reference/corpus.md`** — what the 110 GB actually contains and which parts are

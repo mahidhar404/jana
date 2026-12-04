@@ -13,6 +13,10 @@ genuinely useful off-list words must be added deliberately.
 
 ## Vector search in SQLite, not a vector database
 
+Superseded on 4 December 2026. Recall by meaning is Chroma (`backend/memory.py`,
+`data/chroma/`). The paragraph below is the earlier decision and its cost.
+`docs/DECISIONS.md` ("Chroma as the only store") is the current one.
+
 Embeddings are unit-normalised float32 BLOBs; search is exact brute-force cosine in
 numpy. Measured at 15–38 ms across 2,065 vectors, and it is *exact* — no recall cliff, no
 index to tune, no service to run. **Migration threshold: ~100k vectors → pgvector.**

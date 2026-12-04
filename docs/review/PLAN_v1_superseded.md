@@ -1,5 +1,8 @@
 # Plan
 
+> **Superseded by `docs/PLAN.md`.** This is the v1 checklist, kept as the record
+> of what it said. Tick boxes in `docs/PLAN.md`, not here.
+
 The checklist for the build. The reasoning behind every item, its course source and what
 it rejects are in `docs/PLAN_REBUILD.md`; the per-file review of the four course repos is in
 `docs/review/`. `docs/PLAN_PRODUCTION_ARCHITECTURE.md` is superseded by both.

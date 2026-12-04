@@ -5,8 +5,8 @@
 >
 > Part 1 is Jana today, read from the code on 3 December 2026 (commit `4f8bb39`). Part 2
 > is what the four course repos teach, file by file, with the full ledgers in
-> `docs/review/`. Part 3 is the review of `docs/PLAN_PRODUCTION_ARCHITECTURE.md`. Part 4 is
-> the plan.
+> `docs/review/`. Part 3 is the review of `docs/review/PLAN_PRODUCTION_ARCHITECTURE.md`
+> (`docs/PLAN_PRODUCTION_ARCHITECTURE.md` points at it). Part 4 is the plan.
 
 ---
 
