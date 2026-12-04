@@ -166,7 +166,7 @@ class DayPlan(BaseModel):
     place_id: str
     cast_ids: list[str]
     summary_en: str = Field(description="Three or four sentences: what happens today")
-    main_mission_en: str = Field(description="The one thing he must achieve today, in German")
+    main_mission_en: str = Field(description="The one thing he must achieve today, in English")
     side_missions: list[SideMission] = Field(description="One to three")
     npc_id: str = Field(description="The cast member he talks with in today's conversation")
     npc_brief_en: str = Field(

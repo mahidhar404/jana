@@ -68,7 +68,7 @@ from typing import Any
 from backend import agent_service, lexicon, store, storyplan
 from backend.agent_service import DayPlan, StoryBible, StoryVerdict
 from backend.db import connect, init_db
-from backend.story import REVIEW_OFFSETS
+from backend.story import REVIEW_OFFSETS, word_used
 
 RUBRIC = (
     "continuity",
@@ -126,12 +126,11 @@ class Checks:
 
 
 def lemma_used(lemma: str, german: str) -> bool:
-    """Whether a target word appears in the German, in any inflected form."""
-    words = [w for w in lemma.split() if w.lower() not in {"der", "die", "das", "sich"}]
-    if not words:
-        return False
-    head = frozenset({lexicon.fold_word(words[-1])})
-    return any(lexicon.is_known(token, head) for token in lexicon.WORD.findall(german))
+    """Whether a target word appears in the German, in any inflected form.
+
+    A diminutive is a different lemma: Brötchen does not count as Brot.
+    """
+    return word_used(lemma, german)
 
 
 def outside(german: str, allowed: frozenset[str]) -> list[str]:

@@ -15,7 +15,7 @@ from pathlib import Path
 
 import pytest
 
-from backend import story, storyplan
+from backend import events, story, storyplan
 from backend.db import connect, init_db
 from backend.tests import story_fixtures
 
@@ -155,6 +155,11 @@ def test_a_planned_day_opens_with_its_checked_scene_and_no_model_call(tmp_path) 
     story_fixtures.write_day(1)
     conn = connect(tmp_path / "r.db")
     init_db(conn)
+    conn.executemany(
+        "INSERT INTO syllabus_token (token, cefr_level, source) VALUES (?, 'A1', 'test')",
+        [(word,) for word in ("hallo", "brauchen", "hilfe", "suchen", "brot")],
+    )
+    conn.commit()
     day = story.open_day(conn, 1)
     assert [t.de for t in day.turns][:2] == ["Hallo! Brauchen Sie Hilfe?", "Ja, bitte."]
     assert all(t.provenance == story.STORY and t.validated for t in day.turns)
@@ -162,3 +167,56 @@ def test_a_planned_day_opens_with_its_checked_scene_and_no_model_call(tmp_path) 
     assert day.npc_name == "Lena"
     # His character's planned line is not one of his twelve turns.
     assert day.learner_turns == 0
+
+
+def test_a_planned_opening_outside_the_vocabulary_is_not_marked_validated(tmp_path) -> None:
+    story_fixtures.write_bible()
+    story_fixtures.write_day(
+        1,
+        opening=[
+            {"speaker": "lena", "de": "Hallo Eisenbahnverkehrsordnung.", "en": "One new word."},
+            {
+                "speaker": "lena",
+                "de": "Die Eisenbahnverkehrsordnung gilt hier jetzt.",
+                "en": "Two new words.",
+            },
+            {"speaker": "learner", "de": "Ja, bitte.", "en": "Yes, please."},
+        ],
+    )
+    conn = connect(tmp_path / "r.db")
+    init_db(conn)
+    conn.execute(
+        "INSERT INTO syllabus_token (token, cefr_level, source) VALUES ('hallo', 'A1', 'test')"
+    )
+    conn.commit()
+    day = story.open_day(conn, 1)
+    by_line = {turn.de: turn.validated for turn in day.turns}
+    # One unfamiliar word is the workshop's tolerance; a second is not.
+    assert by_line["Hallo Eisenbahnverkehrsordnung."] is True
+    assert by_line["Die Eisenbahnverkehrsordnung gilt hier jetzt."] is False
+    assert by_line["Ja, bitte."] is True
+
+
+def test_a_future_day_is_not_written_into_the_log(tmp_path) -> None:
+    conn = connect(tmp_path / "r.db")
+    init_db(conn)
+    with pytest.raises(ValueError, match="outside the story"):
+        story.open_day(conn, 0)
+    with pytest.raises(story.DayLocked, match="day 4 is locked"):
+        story.open_day(conn, 4)
+    assert events.count(conn, "day_opened") == 0
+
+    first = story.open_day(conn, 1)
+    assert first.day_number == 1
+    assert story.open_day(conn).day_number == 1
+    with pytest.raises(story.DayLocked, match="day 2 is locked"):
+        story.open_day(conn, 2)
+    assert events.count(conn, "day_opened") == 1
+
+    start = len(story.open_day(conn, 1).turns)
+    for offset in range(story.TURNS_PER_DAY):
+        story._save_turn(conn, 1, start + offset + 1, story.Turn("learner", "Hallo."))
+    second = story.open_day(conn, 2)
+    assert second.day_number == 2
+    story.open_day(conn, 1)
+    assert events.count(conn, "day_opened") == 2
