@@ -144,6 +144,9 @@ Team split, priorities, and file zones: `docs/HANDOFF.md`.
   `grammar_core.jsonl: 10 cases, 0 verified`; both DeepSeek failures are
   `prep-002` sentence OK, rule id `PREP_CONTRACTION` vs case `PREP_DAT_FIXED`.
 - Local LoRA stays stopped. It was not started on this tip.
+- Cursor's work is all on `main` and its branches, worktrees and stashes are gone
+  (`docs/review/QA_CHANGES.md` row 8). The `teile`, `modules` and `grammar`
+  prompts changed with it and the evals have not been run on them.
 
 ## Open questions for Mahi
 
