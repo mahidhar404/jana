@@ -15,7 +15,8 @@ from pathlib import Path
 
 import pytest
 
-from backend import story, storyplan
+from agent.stub import StubModel
+from backend import project, story, storyplan
 from backend.db import connect, init_db
 from backend.tests import story_fixtures
 
@@ -162,3 +163,136 @@ def test_a_planned_day_opens_with_its_checked_scene_and_no_model_call(tmp_path) 
     assert day.npc_name == "Lena"
     # His character's planned line is not one of his twelve turns.
     assert day.learner_turns == 0
+
+
+def _day_with_milk(tmp_path: Path):
+    story_fixtures.write_bible()
+    story_fixtures.write_day(
+        1,
+        _targets=[
+            {"item_id": 1, "lemma": "das Brot", "gloss": "bread"},
+            {"item_id": 2, "lemma": "die Milch", "gloss": "milk"},
+        ],
+    )
+    conn = connect(tmp_path / "r.db")
+    init_db(conn)
+    conn.execute(
+        "INSERT INTO syllabus_token (token, cefr_level, source) VALUES ('milch', 'A1', 'test')"
+    )
+    conn.commit()
+    return conn
+
+
+def test_the_storyline_includes_the_arc_and_todays_mission(tmp_path: Path) -> None:
+    conn = _day_with_milk(tmp_path)
+    conn.close()
+    text = story._storyline_for(1)
+    assert "Ask Lena where the bread is." in text
+    assert "She leaves her phone behind." in text
+    assert "Lena: the woman he will marry" in text
+    assert "lands" in text
+    assert "wedding" in text
+    assert "day 60" in text
+
+
+def test_an_unwritten_day_still_sends_the_whole_arc() -> None:
+    text = story._storyline_for(12)
+    assert "museum" in text
+    assert "wedding" in text
+    assert "no cast written yet" in text
+
+
+def test_day_vocabulary_marks_words_already_said(tmp_path: Path) -> None:
+    conn = _day_with_milk(tmp_path)
+    day = story.open_day(conn, 1)
+    text, uncovered = story._vocabulary_for(day, [])
+    assert "das Brot" in text
+    assert "already said" in text
+    assert "die Milch" in text
+    assert "still uncovered" in text
+    assert uncovered == ["die Milch"]
+    conn.close()
+
+
+def test_review_words_are_the_bias_once_todays_words_are_said(tmp_path: Path) -> None:
+    conn = _day_with_milk(tmp_path)
+    day = story.open_day(conn, 1)
+    day.turns.append(story.Turn("npc", "Hier ist die Milch.", "Here is the milk."))
+    review = {
+        "lemma": "Wasser",
+        "gender": "das",
+        "sense_gloss_en": "water",
+        "from_scene": "Tag 1",
+    }
+    text, uncovered = story._vocabulary_for(day, [review])
+    assert "already said" in text
+    assert "he met this in 'Tag 1'" in text
+    assert uncovered == ["das Wasser"]
+    conn.close()
+
+
+def test_without_a_plan_the_due_words_are_the_day_vocabulary() -> None:
+    day = story.Day(1, 4, "Tag", "Berlin", "Berlin", "Lena", "Lena", "Reisen", "open")
+    rows = [
+        {"lemma": "Zug", "gender": "der", "sense_gloss_en": "[skip]"},
+        {"lemma": "Milch", "gender": "die", "sense_gloss_en": "milk"},
+    ]
+    text, uncovered = story._vocabulary_for(day, rows)
+    assert "Milch" in text
+    assert "Zug" not in text
+    assert uncovered == ["die Milch"]
+
+
+def test_speak_sends_the_storyline_the_day_vocabulary_and_the_history(
+    tmp_path: Path, stub_model: StubModel
+) -> None:
+    conn = _day_with_milk(tmp_path)
+    story.open_day(conn, 1)
+    stub_model.replies.append({"de": "Ja, bitte.", "note": ""})
+    spoken = story.speak(conn, "Yes please", day_number=1)
+    assert spoken["turn"]["de"] == "Ja, bitte."
+    system = stub_model.calls[0][0]["content"]
+    assert "Ask Lena where the bread is." in system
+    assert "die Milch" in system
+    assert "still uncovered" in system
+    assert "Lena: Hallo!" in system
+    assert "wedding" in system
+    assert len(stub_model.calls) == 1
+    conn.close()
+
+
+def test_reply_advances_with_an_uncovered_word_and_keeps_the_options(
+    tmp_path: Path, stub_model: StubModel
+) -> None:
+    conn = _day_with_milk(tmp_path)
+    story.open_day(conn, 1)
+    stub_model.replies.extend(
+        [
+            {"de": "Wo ist es?", "en": "Where is it?", "options": ["Ja.", "Nein."]},
+            {
+                "de": "Wo ist die Milch?",
+                "en": "Where is the milk?",
+                "options": ["Die Milch, bitte.", "Nein, danke.", "Ja.", "Ja, bitte."],
+            },
+        ]
+    )
+    answered = story.reply(conn, 1)
+    assert answered["turn"]["de"] == "Wo ist die Milch?"
+    assert answered["turn"]["options"] == ["Die Milch, bitte.", "Nein, danke.", "Ja."]
+    assert len(stub_model.calls) == 2
+    first = stub_model.calls[0][1]["content"]
+    assert "STORYLINE" in first
+    assert "DAY VOCABULARY" in first
+    assert "HISTORY" in first
+    assert "Ask Lena where the bread is." in first
+    assert "lands" in first
+    assert "Lena: Hallo!" in first
+    reminder = stub_model.calls[1][1]["content"].split("That line used none", 1)[1]
+    assert "die Milch" in reminder
+    assert "Brot" not in reminder
+
+    project.rebuild(conn)
+    reloaded = story.open_day(conn, 1)
+    assert reloaded.turns[-1].de == "Wo ist die Milch?"
+    assert reloaded.turns[-1].options == ["Die Milch, bitte.", "Nein, danke.", "Ja."]
+    conn.close()

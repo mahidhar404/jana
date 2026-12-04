@@ -69,6 +69,8 @@ export interface StoryTurn {
   provenance: Provenance;
   validated: boolean;
   new_words: string[];
+  /** Short German replies the character offers. Empty on the learner's own lines. */
+  options?: string[];
 }
 
 export interface Story {

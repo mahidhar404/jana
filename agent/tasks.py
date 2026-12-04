@@ -7,6 +7,7 @@ syllabus check, through `backend/agent_service.py`.
 
 from __future__ import annotations
 
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 
 import context
@@ -56,36 +57,115 @@ class Scene:
     npc: str
     theme: str
     vocabulary: str
-    # The day's brief from the story plan: how this character behaves today, the
-    # learner's mission, where the story is. Empty before the story is written.
+    # Short brief kept for callers that have no written day yet.
     brief: str = ""
+    # The sixty-day arc plus today's beat, mission and opening.
+    storyline: str = ""
+    # The whole transcript. Empty before anyone has spoken.
+    history: str = ""
+    # Target lemmas not yet said, and how to recognise one in a reply.
+    uncovered: tuple[str, ...] = ()
+    mentioned: Callable[[str, str], bool] | None = None
 
 
-def npc_line(client: ModelClient, check: Checker, scene: Scene, history: str) -> Answer[NpcLine]:
-    system = instructions.load("npc").render(
-        setting=scene.setting,
-        npc=scene.npc,
-        theme=scene.theme,
-        brief=f"Today: {scene.brief}" if scene.brief else "",
-        vocabulary=(
-            f"Work these words in naturally if you can: {scene.vocabulary}"
-            if scene.vocabulary
-            else ""
+# Articles are not the word. "die Milch" is covered when he says "Milch".
+_ARTICLES = frozenset({"der", "die", "das", "sich"})
+
+
+def _mentions(text: str, lemma: str) -> bool:
+    """Whether the lemma's head word is written out in `text`.
+
+    Real inflection (Brot/Brote, Apfel/Äpfel) is decided by the caller, which
+    has the lexicon. This default is the head-word check used when nobody
+    passed one.
+    """
+    parts = [part for part in lemma.split() if part.casefold() not in _ARTICLES]
+    head = (parts[-1] if parts else lemma).casefold()
+    return bool(head) and head in text.casefold()
+
+
+def npc_line(client: ModelClient, check: Checker, scene: Scene) -> Answer[NpcLine]:
+    """One line from today's character.
+
+    The character is a guide through today's beat and a vocabulary coach.
+    The call carries the full storyline, the day's vocabulary and the whole
+    transcript. The line should move the mission and use a target word that
+    has not been said yet. `options` are the constrained replies he can tap.
+    One reminder if the first legal line misses those words; if that pass
+    fails, the first legal line stands, because he is waiting.
+    """
+    covers = scene.mentioned or _mentions
+    prompt = _npc_prompt(scene)
+    answer = ask_german(client, prompt, NpcLine, check, _spoken)
+    if answer.output is None or not _misses_target(answer.output.de, scene.uncovered, covers):
+        return answer
+    named = ", ".join(scene.uncovered)
+    reminded = Prompt(
+        prompt.system,
+        (
+            f"{prompt.user}\n\n"
+            "That line used none of the still-uncovered target words. "
+            f"Use at least one of these in de, in a natural form: {named}. "
+            "Keep the mission moving. options stays two or three short German "
+            "sentences he could say next, and at least one of them uses one of those words."
         ),
+        temperature=prompt.temperature,
+        max_tokens=prompt.max_tokens,
     )
-    user = (
-        f"So far:\n{history}\n\nSay your next line."
-        if history
-        else "Open the scene. Greet him and ask him something."
+    second = ask_german(client, reminded, NpcLine, check, _spoken)
+    return second if second.output is not None else answer
+
+
+def _misses_target(
+    german: str, uncovered: Sequence[str], covers: Callable[[str, str], bool]
+) -> bool:
+    return bool(uncovered) and not any(covers(german, lemma) for lemma in uncovered)
+
+
+def _npc_prompt(scene: Scene) -> Prompt:
+    system = instructions.load("npc").render(
+        setting=scene.setting, npc=scene.npc, theme=scene.theme
     )
-    prompt = Prompt(system, user, temperature=0.75, max_tokens=500)
-    return ask_german(client, prompt, NpcLine, check, _spoken)
+    storyline = scene.storyline.strip() or scene.brief.strip()
+    if not storyline:
+        storyline = "No written storyline for this day. Stay in the scene and on today's topic."
+    vocabulary = scene.vocabulary.strip() or "No target words for today."
+    if scene.history.strip():
+        transcript = scene.history.strip()
+    else:
+        transcript = (
+            "Nothing has been said yet. Open the scene: greet him and take "
+            "the first step of the mission."
+        )
+    user = "\n".join(
+        (
+            "STORYLINE",
+            storyline,
+            "",
+            "DAY VOCABULARY",
+            vocabulary,
+            "",
+            "HISTORY",
+            transcript,
+            "",
+            "Say your next line. Advance the mission by one step. "
+            "If a target word is still uncovered, use at least one in de. "
+            "Put two or three constrained replies in options.",
+        )
+    )
+    return Prompt(system, user, temperature=0.75, max_tokens=700)
 
 
 def learner_line(
-    client: ModelClient, check: Checker, *, setting: str, npc: str, english: str
+    client: ModelClient, check: Checker, scene: Scene, english: str
 ) -> Answer[LearnerLine]:
-    system = instructions.load("render").render(setting=setting, npc=npc)
+    system = instructions.load("render").render(
+        setting=scene.setting,
+        npc=scene.npc,
+        storyline=scene.storyline.strip() or "No storyline was given.",
+        vocabulary=scene.vocabulary.strip() or "No target words were given.",
+        history=scene.history.strip() or "Nothing has been said yet.",
+    )
     prompt = Prompt(system, f'He wants to say: "{english}"', temperature=0.75, max_tokens=500)
     return ask_german(client, prompt, LearnerLine, check, _spoken)
 
@@ -165,7 +245,13 @@ def label_words(
 
 
 def _spoken(output: NpcLine | LearnerLine) -> list[str]:
-    """Only the spoken line is German; the rest of a turn is English for the learner."""
+    """German the learner may read or tap. English fields stay out of the check.
+
+    The character's constrained options are sentences he might say next, so a
+    C1 option is the same failure as a C1 line.
+    """
+    if isinstance(output, NpcLine):
+        return [output.de, *output.options]
     return [output.de]
 
 

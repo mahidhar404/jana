@@ -10,6 +10,13 @@ from pydantic import BaseModel, Field
 class NpcLine(BaseModel):
     de: str = Field(description="What the character says, German only")
     en: str = Field(description="The same, in natural English")
+    options: list[str] = Field(
+        default_factory=list,
+        description=(
+            "Two or three short German sentences he could say next. "
+            "Constrained choices that fit the scene."
+        ),
+    )
 
 
 class LearnerLine(BaseModel):

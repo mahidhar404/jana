@@ -38,7 +38,7 @@ KINDS = {
     # became projections of it (backend/project.py builds them):
     "day_opened",  # {day, date, title, setting, npc, theme, target_ids}
     "story_turn",  # {day, ord, speaker, de, en, learner_input, input_lang,
-    #  correction, provenance, validated, item_ids}
+    #  correction, provenance, validated, item_ids, options}
     "exercise_seen",  # {exercise_id}
 }
 

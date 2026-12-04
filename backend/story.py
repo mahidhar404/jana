@@ -41,6 +41,15 @@ each day's scene, missions and opening lines offline in `storyline.py`, where a
 judge scores them. A day opens with its stored opening, already checked, and the
 live conversation follows the day's brief.
 
+The character who answers is a guide through today's beat and a vocabulary
+coach. DeepSeek (`reply`, and the English path of `speak`) is given the full
+storyline — the sixty-day arc and today's written day — the day's vocabulary
+with words still uncovered marked, and the whole transcript. The reply is
+biased toward the mission and toward one of those words, and it offers two or
+three short German lines he can tap (`options`). When he types English, the
+same three keep his sentence in the scene; they do not add a word he did not
+mean. The thought model lives in `agent/instructions/npc.md`.
+
 Everything he does in a day is an event (`day_opened`, `story_turn`); the
 `story_day`, `story_turn` and `story_vocab` tables are their projection.
 """
@@ -50,6 +59,7 @@ from __future__ import annotations
 import json
 import re
 import sqlite3
+from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date as date_type
 from typing import Any
@@ -129,6 +139,8 @@ class Turn:
     provenance: str = "template"
     validated: bool = False
     new_words: list[str] = field(default_factory=list)
+    # Constrained replies the character offers. Empty on his own lines.
+    options: list[str] = field(default_factory=list)
 
 
 @dataclass
@@ -247,21 +259,6 @@ def linked_items(conn: sqlite3.Connection, german: str) -> list[int]:
     return sorted(ids)
 
 
-def _vocab_line(rows: list[sqlite3.Row]) -> str:
-    parts = []
-    for row in rows:
-        if row["sense_gloss_en"].startswith("["):
-            continue
-        surface = f"{(row['gender'] + ' ') if row['gender'] else ''}{row['lemma']}"
-        try:
-            scene = row["from_scene"]
-        except (IndexError, KeyError):
-            scene = None
-        recall = f" [he met this in '{scene}' — bring it back]" if scene else ""
-        parts.append(f"{surface} ({row['sense_gloss_en']}){recall}")
-    return ", ".join(parts)
-
-
 def open_day(conn: sqlite3.Connection, day_number: int | None = None) -> Day:
     """Today's episode, opened with its planned scene if it does not exist yet."""
     row = (
@@ -337,6 +334,7 @@ def _load(conn: sqlite3.Connection, row: sqlite3.Row) -> Day:
             ord=t["ord"],
             provenance=t["provenance"] or "",
             validated=bool(t["validated"]),
+            options=_read_options(t["options"]),
         )
         for t in conn.execute(
             "SELECT * FROM story_turn WHERE day_id = ? ORDER BY ord", (row["id"],)
@@ -370,6 +368,7 @@ def _save_turn(conn: sqlite3.Connection, day_number: int, ord_: int, turn: Turn)
         "provenance": turn.provenance,
         "validated": turn.validated,
         "item_ids": linked_items(conn, turn.de),
+        "options": list(turn.options),
     }
     ts = events.now()
     events.append(conn, "story_turn", payload, ts=ts)
@@ -377,29 +376,235 @@ def _save_turn(conn: sqlite3.Connection, day_number: int, ord_: int, turn: Turn)
     conn.commit()
 
 
-def _history(day: Day, limit: int = 10) -> str:
+def _history(day: Day) -> str:
+    """Everything said today, in order.
+
+    The model continues this scene. Keeping only the last few lines made it
+    reopen a conversation the opening had already moved past. His English is
+    included so the character answers what he meant, not only the German.
+    """
     lines = []
-    for turn in day.turns[-limit:]:
+    for turn in day.turns:
         who = day.npc_name if turn.speaker == "npc" else "Er"
-        lines.append(f"{who}: {turn.de}")
+        line = f"{who}: {turn.de}"
+        if turn.en:
+            line += f" ({turn.en})"
+        if turn.learner_input:
+            line += f" [he typed: {turn.learner_input}]"
+        lines.append(line)
     return "\n".join(lines)
 
 
-def _npc_turn(conn: sqlite3.Connection, day: Day, targets: list[sqlite3.Row]) -> Turn:
+def _storyline_for(day_number: int) -> str:
+    """The arc and today's written day, which is what 'the storyline' means here."""
+    act = storyplan.act_for(day_number)
+    topic, beat = storyplan.SPINE[day_number - 1]
+    blocks = [
+        f"Day {day_number} of {storyplan.DAYS}.",
+        (
+            f"Act {act['id']}, {act['name']} / {act['name_de']} "
+            f"(days {act['from_day']}-{act['to_day']})."
+        ),
+        f"Today's beat: {beat}",
+        f"Goethe topic: {topic}",
+        "",
+        "Cast (use only these names):",
+        _cast_lines(),
+        "",
+        "Places:",
+        _place_lines(),
+        "",
+        "The whole storyline, one beat a day:",
+        storyplan.spine_text(),
+    ]
+    plan = storyplan.day_plan(day_number) or {}
+    if plan:
+        blocks.extend(_plan_block(plan))
+    return "\n".join(blocks).strip()
+
+
+def _cast_lines() -> str:
+    people = storyplan.cast()
+    if not people:
+        return "- (no cast written yet)"
+    return "\n".join(
+        f"- {person['name']}: {person.get('role_en', '')}" for person in people.values()
+    )
+
+
+def _place_lines() -> str:
+    spots = storyplan.places()
+    if not spots:
+        return f"- {storyplan.CITY}"
+    return "\n".join(
+        f"- {place['name_de']}: {place.get('description_en', '')}" for place in spots.values()
+    )
+
+
+def _plan_block(plan: dict[str, Any]) -> list[str]:
+    sides = "; ".join(
+        f"{side.get('title_en', '')}: {side.get('task_en', '')}"
+        for side in plan.get("side_missions") or []
+    )
+    opening = "\n".join(
+        f"{line.get('speaker', '')}: {line.get('de', '')} ({line.get('en', '')})"
+        for line in plan.get("opening") or []
+    )
+    return [
+        "",
+        f"Title: {plan.get('title_de', '')} — {plan.get('title_en', '')}",
+        f"What happens today: {plan.get('summary_en', '')}",
+        f"His mission: {plan.get('main_mission_en', '')}",
+        f"Side missions: {sides or 'none'}",
+        f"How you behave: {plan.get('npc_brief_en', '')}",
+        "Where the day is heading. Steer toward it. Do not announce this ending:",
+        str(plan.get("cliffhanger_en") or ""),
+        f"Grammar the scene can lean on, without a lesson: {plan.get('grammar_focus', '')}",
+        "Written opening:",
+        opening or "(none)",
+    ]
+
+
+def _vocabulary_for(day: Day, targets: Sequence[Any]) -> tuple[str, list[str]]:
+    """Today's words for the prompt, and the lemmas this reply should spend.
+
+    Planned words come first. One already spoken is marked so the line does not
+    spend itself repeating it. Review words from earlier days are listed too,
+    and they become the bias only once today's words have all been said.
+    """
+    spoken = "\n".join(turn.de for turn in day.turns)
+    entries = _vocab_entries(day, targets)
+    if not entries:
+        return "No target words for today.", []
+    return _vocab_text(entries, spoken)
+
+
+def _vocab_entries(day: Day, targets: Sequence[Any]) -> list[tuple[str, str, str]]:
     plan = storyplan.day_plan(day.day_number) or {}
-    brief = " ".join(
-        part
-        for part in (
-            plan.get("npc_brief_en", ""),
-            f"Today's mission for him: {plan['main_mission_en']}" if plan else "",
-            f"Where the story is: {plan['summary_en']}" if plan else "",
-        )
-        if part
-    )
+    planned = [raw for raw in plan.get("_targets") or [] if isinstance(raw, dict)]
+    rows: list[tuple[str, str, str]] = []
+    seen: set[str] = set()
+
+    def add(lemma: str, gloss: str, kind: str) -> None:
+        cleaned = lemma.strip()
+        key = lexicon.fold_word(cleaned)
+        if not cleaned or key in seen:
+            return
+        seen.add(key)
+        rows.append((cleaned, gloss.strip(), kind))
+
+    if planned:
+        for raw in planned:
+            add(str(raw.get("lemma") or ""), str(raw.get("gloss") or ""), "today")
+        for row in targets:
+            _add_review_row(row, add)
+    else:
+        for row in targets:
+            _add_target_row(row, add)
+    return rows
+
+
+def _add_review_row(row: Any, add: Callable[[str, str, str], None]) -> None:
+    scene = _row_scene(row)
+    if not scene:
+        return
+    surface = _row_surface(row)
+    if surface is None:
+        return
+    lemma, gloss = surface
+    add(lemma, f"{gloss}; he met this in '{scene}'", "review")
+
+
+def _add_target_row(row: Any, add: Callable[[str, str, str], None]) -> None:
+    surface = _row_surface(row)
+    if surface is None:
+        return
+    lemma, gloss = surface
+    scene = _row_scene(row)
+    if scene:
+        add(lemma, f"{gloss}; he met this in '{scene}'", "review")
+    else:
+        add(lemma, gloss, "today")
+
+
+def _row_scene(row: Any) -> str | None:
+    try:
+        scene = row["from_scene"]
+    except (IndexError, KeyError, TypeError):
+        return None
+    return str(scene) if scene else None
+
+
+def _row_surface(row: Any) -> tuple[str, str] | None:
+    try:
+        gloss = str(row["sense_gloss_en"] or "")
+        lemma = str(row["lemma"] or "")
+    except (IndexError, KeyError, TypeError):
+        return None
+    if not lemma or gloss.startswith("["):
+        return None
+    try:
+        gender = str(row["gender"] or "")
+    except (IndexError, KeyError, TypeError):
+        gender = ""
+    if lemma.split(maxsplit=1)[0].casefold() not in {"der", "die", "das"} and gender:
+        lemma = f"{gender} {lemma}"
+    return lemma, gloss
+
+
+def _vocab_text(entries: list[tuple[str, str, str]], spoken: str) -> tuple[str, list[str]]:
+    lines = [
+        "A still-uncovered word has not been said yet. Use at least one of those in this reply."
+    ]
+    today_open: list[str] = []
+    review_open: list[str] = []
+    for lemma, gloss, kind in entries:
+        used = _lemma_used(lemma, spoken)
+        state = "already said" if used else "still uncovered"
+        label = "today's word" if kind == "today" else "from an earlier day"
+        gloss_bit = f" ({gloss})" if gloss else ""
+        lines.append(f"- {lemma}{gloss_bit} — {state}; {label}")
+        if used:
+            continue
+        if kind == "today":
+            today_open.append(lemma)
+        else:
+            review_open.append(lemma)
+    return "\n".join(lines), today_open or review_open
+
+
+def _lemma_used(lemma: str, german: str) -> bool:
+    # storyline imports this module. Importing it at load time cycles.
+    from backend.storyline import lemma_used  # noqa: PLC0415
+
+    return lemma_used(lemma, german)
+
+
+def _read_options(raw: str | None) -> list[str]:
+    if not raw:
+        return []
+    try:
+        loaded = json.loads(raw)
+    except json.JSONDecodeError:
+        return []
+    if not isinstance(loaded, list):
+        return []
+    return [item for item in loaded if isinstance(item, str)]
+
+
+def _npc_turn(conn: sqlite3.Connection, day: Day, targets: list[sqlite3.Row]) -> Turn:
+    vocabulary, uncovered = _vocabulary_for(day, targets)
     scene = agent_service.Scene(
-        day.setting_de, day.npc_name, day.theme, _vocab_line(targets), brief
+        day.setting_de,
+        day.npc_name,
+        day.theme,
+        vocabulary,
+        storyline=_storyline_for(day.day_number),
+        history=_history(day),
+        uncovered=tuple(uncovered),
+        mentioned=_lemma_used,
     )
-    answer = agent_service.npc_line(conn, scene, _history(day) if day.turns else "")
+    answer = agent_service.npc_line(conn, scene)
     if answer.output is None:
         return Turn(
             "npc",
@@ -408,6 +613,7 @@ def _npc_turn(conn: sqlite3.Connection, day: Day, targets: list[sqlite3.Row]) ->
             provenance="template",
             validated=True,
         )
+    options = [option.strip() for option in answer.output.options if option.strip()]
     return Turn(
         "npc",
         answer.output.de,
@@ -415,14 +621,22 @@ def _npc_turn(conn: sqlite3.Connection, day: Day, targets: list[sqlite3.Row]) ->
         provenance=answer.provenance,
         validated=True,
         new_words=answer.new_words,
+        options=options[:3],
     )
 
 
 def _render_learner(conn: sqlite3.Connection, day: Day, english: str) -> Turn:
     """He said it in English; his character says it in German."""
-    answer = agent_service.learner_line(
-        conn, setting=day.setting_de, npc=day.npc_name, english=english
+    vocabulary, _uncovered = _vocabulary_for(day, _targets(conn, day_number=day.day_number))
+    scene = agent_service.Scene(
+        day.setting_de,
+        day.npc_name,
+        day.theme,
+        vocabulary,
+        storyline=_storyline_for(day.day_number),
+        history=_history(day),
     )
+    answer = agent_service.learner_line(conn, scene, english)
     if answer.output is None:
         return Turn(
             "learner",
