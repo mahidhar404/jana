@@ -72,3 +72,8 @@ def test_model_calls_are_appended_and_never_replaced() -> None:
     assert store.counts()["model_calls"] == 1
     with pytest.raises(AppendOnlyError):
         store.put("model_calls", [Record(call_id, "rewrite")])
+    with pytest.raises(AppendOnlyError):
+        store.remove("model_calls", [call_id])
+    with pytest.raises(AppendOnlyError):
+        store.update_metadata("model_calls", call_id, {"passed": False})
+    assert store.counts()["model_calls"] == 1

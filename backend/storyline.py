@@ -151,6 +151,12 @@ def check_day(
 ) -> Checks:
     problems: list[str] = []
     unknown: set[str] = set()
+    # The journey map and the episode header show title_de as German the learner
+    # can tap. A title that skipped the check would be unvalidated German on day 1.
+    title_hard = outside(plan.title_de, allowed)
+    if title_hard:
+        unknown.update(title_hard)
+        problems.append(f"title '{plan.title_de}' uses words outside his vocabulary: {title_hard}")
     for line in plan.opening:
         hard = outside(line.de, allowed)
         if len(hard) > lexicon.TOLERATED_NEW_WORDS:

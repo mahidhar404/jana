@@ -59,6 +59,12 @@ def test_checks_refuse_hard_german_and_strangers(conn) -> None:
     assert not checks.cast_ok
     assert any("boris" in p for p in checks.problems)
 
+    titled = story_fixtures.plan(3)
+    titled["title_de"] = "Die Eisenbahnverkehrsordnung"
+    checks = storyline.check_day(DayPlan.model_validate(titled), [], shop.allowed(), {"lena"})
+    assert not checks.german_ok
+    assert any("title" in p for p in checks.problems)
+
 
 def test_a_cast_name_is_german_the_check_accepts(conn) -> None:
     shop = storyline.Workshop(conn)
