@@ -1,4 +1,4 @@
-"""Run the evals: `uv run -m evals run --model ollama --k 5`.
+"""Run the evals: `uv run -m evals run --model deepseek --k 5`.
 
 Subcommands:
   run       run the cases on a model, write evals/runs/<stamp>.json and .md
@@ -91,9 +91,7 @@ def main() -> int:
     )
     sub = parser.add_subparsers(dest="command", required=True)
     p = sub.add_parser("run")
-    p.add_argument(
-        "--model", required=True, choices=["ollama", "anthropic", "deepseek", "openrouter"]
-    )
+    p.add_argument("--model", required=True, choices=["deepseek", "gemma"])
     p.add_argument("--model-name", help="override the provider's default model")
     p.add_argument("--k", type=int, default=5)
     p.add_argument("--cases", default="grammar_core.jsonl")

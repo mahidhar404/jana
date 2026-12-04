@@ -32,13 +32,17 @@ exam modules are where it is retrieved, and they keep their exam shape. Each
 day's Lesen, Hören, Schreiben and Sprechen draw their material from that day's
 conversation, so the drilling is exam-format *and* context-anchored.
 
-The arc is human-authored
--------------------------
-`ARC` below is written by hand, not generated: sixty days from landing at the
-airport to sitting the exam, each mapped to a Goethe B1 topic. The model writes
-dialogue inside a scene it is given; it does not decide what the learner's life
-looks like or which topics the exam covers. That keeps the curriculum under
-human control (D1) and leaves the model doing the thing it is good at.
+The story is planned before he arrives
+--------------------------------------
+Since 4 December 2026 the sixty days are a romance: he lands in Germany on day 1,
+meets her, and marries her on day 60 (decision V4). The spine (acts, a Goethe
+topic and a beat per day) is written by hand in `storyplan.py`; DeepSeek writes
+each day's scene, missions and opening lines offline in `storyline.py`, where a
+judge scores them. A day opens with its stored opening, already checked, and the
+live conversation follows the day's brief.
+
+Everything he does in a day is an event (`day_opened`, `story_turn`); the
+`story_day`, `story_turn` and `story_vocab` tables are their projection.
 """
 
 from __future__ import annotations
@@ -50,7 +54,16 @@ from dataclasses import dataclass, field
 from datetime import date as date_type
 from typing import Any
 
-from backend import agent_service, db, events, explain, lexicon, memory, scheduler, wordlookup
+from backend import (
+    agent_service,
+    events,
+    explain,
+    lexicon,
+    project,
+    scheduler,
+    storyplan,
+    wordlookup,
+)
 from backend.tutor import detect_targets
 
 # A session, not a marathon. Fifty turns is two model calls and a TTS
@@ -71,71 +84,6 @@ TURNS_PER_DAY = 12
 # old words the conversation should walk past again, so the review happens in
 # context rather than on a card. The two are complementary and both run.
 REVIEW_OFFSETS = (1, 3, 7, 16, 35)
-
-# Sixty days, following one person from arrival to exam. Each entry is
-# (title, setting, who they meet, Goethe B1 topic).
-ARC: list[tuple[str, str, str, str]] = [
-    ("Ankunft", "Flughafen Frankfurt, früher Morgen", "Grenzbeamtin Frau Weber", "Reisen"),
-    ("Die erste Fahrt", "Zug nach Berlin", "ein Mitreisender, Tobias", "Reisen"),
-    ("Das Zimmer", "eine kleine Wohnung in Neukölln", "Vermieter Herr Krause", "Wohnen"),
-    ("Der Supermarkt", "Supermarkt am Hermannplatz", "eine Kassiererin", "Einkaufen"),
-    ("Das Bürgeramt", "Bürgeramt, Warteraum", "Sachbearbeiterin Frau Yilmaz", "Behörden"),
-    ("Die Bank", "Sparkasse, Schalter", "ein Bankberater", "Geld"),
-    ("Der Nachbar", "Treppenhaus", "Nachbarin Frau Schulz", "Wohnen"),
-    ("Das Handy", "Handyladen", "ein Verkäufer", "Technik"),
-    ("Der erste Arbeitstag", "Büro in Mitte", "Kollegin Anna", "Arbeit"),
-    ("Die Mittagspause", "Kantine", "Kollege Markus", "Essen und Trinken"),
-    ("Der Arzt", "Arztpraxis", "Dr. Hoffmann", "Gesundheit"),
-    ("Die Apotheke", "Apotheke an der Ecke", "eine Apothekerin", "Gesundheit"),
-    ("Der Sportverein", "Sporthalle", "Trainer Stefan", "Freizeit"),
-    ("Das Café", "Café am Kanal", "eine Kellnerin", "Essen und Trinken"),
-    ("Der Deutschkurs", "Volkshochschule", "Lehrerin Frau Bauer", "Bildung"),
-    ("Die Post", "Postfiliale", "ein Postbeamter", "Alltag"),
-    ("Der Fahrradladen", "Fahrradladen", "ein Mechaniker", "Verkehr"),
-    ("Die Verspätung", "S-Bahnhof", "ein wartender Fahrgast", "Verkehr"),
-    ("Die Einladung", "vor der Haustür", "Nachbar Herr Lehmann", "Soziales"),
-    ("Die Party", "Wohnung von Anna", "Annas Freundin Lisa", "Soziales"),
-    ("Der Umzug", "vor dem alten Haus", "ein Umzugshelfer", "Wohnen"),
-    ("Das Möbelhaus", "Möbelhaus am Stadtrand", "eine Verkäuferin", "Einkaufen"),
-    ("Die Reparatur", "Wohnung, Küche", "ein Handwerker", "Wohnen"),
-    ("Das Wetter", "Park im Regen", "eine Hundebesitzerin", "Umwelt"),
-    ("Der Ausflug", "Bahnhof, Gleis 7", "Kollegin Anna", "Reisen"),
-    ("Das Museum", "Museumsinsel", "eine Museumsführerin", "Kultur"),
-    ("Die Rechnung", "Restaurant", "ein Kellner", "Essen und Trinken"),
-    ("Der Streit", "Treppenhaus, abends", "Nachbarin Frau Schulz", "Konflikte"),
-    ("Die Entschuldigung", "vor Frau Schulz' Tür", "Nachbarin Frau Schulz", "Konflikte"),
-    ("Das Vorstellungsgespräch", "Konferenzraum", "Personalchefin Frau Richter", "Arbeit"),
-    ("Der Vertrag", "Büro der Personalabteilung", "Frau Richter", "Arbeit"),
-    ("Die Versicherung", "Versicherungsbüro", "ein Berater", "Behörden"),
-    ("Der Zahnarzt", "Zahnarztpraxis", "eine Zahnärztin", "Gesundheit"),
-    ("Die Bibliothek", "Stadtbibliothek", "eine Bibliothekarin", "Bildung"),
-    ("Der Flohmarkt", "Mauerpark", "ein Händler", "Freizeit"),
-    ("Das Konzert", "Konzerthalle, Pause", "eine Besucherin", "Kultur"),
-    ("Die Wohnungssuche", "Besichtigung in Kreuzberg", "eine Maklerin", "Wohnen"),
-    ("Der Mietvertrag", "Maklerbüro", "die Maklerin", "Wohnen"),
-    ("Das Internet", "Wohnung, Telefon", "eine Hotline-Mitarbeiterin", "Technik"),
-    ("Die Steuererklärung", "Steuerberatungsbüro", "ein Steuerberater", "Geld"),
-    ("Der Urlaub", "Reisebüro", "eine Reiseberaterin", "Reisen"),
-    ("Die Familie", "Videoanruf nach Indien", "die Mutter des Lernenden", "Familie"),
-    ("Das Heimweh", "Küche, spät abends", "Kollegin Anna", "Gefühle"),
-    ("Das Fest", "Straßenfest", "ein Nachbar", "Kultur"),
-    ("Der Sprachtest", "Prüfungszentrum, Anmeldung", "eine Mitarbeiterin", "Bildung"),
-    ("Die Kündigung", "Büro", "Chef Herr Brandt", "Arbeit"),
-    ("Die neue Stelle", "Startup in Kreuzberg", "Gründerin Frau Neumann", "Arbeit"),
-    ("Der Kollege", "Kaffeeküche", "Kollege Jonas", "Arbeit"),
-    ("Das Projekt", "Besprechungsraum", "das Team", "Arbeit"),
-    ("Die Präsentation", "Konferenzraum", "Frau Neumann", "Arbeit"),
-    ("Der Unfall", "Straßenkreuzung", "ein Ersthelfer", "Gesundheit"),
-    ("Die Polizei", "Polizeiwache", "ein Polizist", "Behörden"),
-    ("Der Umweltschutz", "Recyclinghof", "ein Mitarbeiter", "Umwelt"),
-    ("Die Debatte", "Kneipe", "Freund Tobias", "Meinungen"),
-    ("Die Zeitung", "Kiosk", "der Kioskbesitzer", "Medien"),
-    ("Das Fernsehen", "Wohnzimmer", "Mitbewohner Paul", "Medien"),
-    ("Der Plan", "Café am Kanal", "Kollegin Anna", "Zukunft"),
-    ("Die Prüfungsangst", "Volkshochschule", "Lehrerin Frau Bauer", "Gefühle"),
-    ("Die Wiederholung", "Bibliothek", "Lernpartnerin Sofia", "Bildung"),
-    ("Der Tag davor", "Wohnung, Abend", "Kollegin Anna", "Zukunft"),
-]
 
 # A reply that is mostly ASCII words and has no German function words is the
 # learner asking to be translated rather than corrected.
@@ -198,15 +146,16 @@ class Day:
 
     @property
     def learner_turns(self) -> int:
-        return sum(1 for t in self.turns if t.speaker == "learner")
+        """His own lines: the planned opening may give his character a line too."""
+        return sum(1 for t in self.turns if t.speaker == "learner" and t.provenance != STORY)
 
     @property
     def complete(self) -> bool:
         return self.learner_turns >= TURNS_PER_DAY
 
 
-def _scene(day_number: int) -> tuple[str, str, str, str]:
-    return ARC[(day_number - 1) % len(ARC)]
+# Provenance of the lines written by the story workshop rather than live.
+STORY = "story"
 
 
 def revisit_days(day_number: int) -> list[int]:
@@ -255,18 +204,36 @@ def _targets(
 
     if day_number is None:
         return due
+    # The day's own words, chosen when the story was written, come first: they
+    # are the ones its scene was built around.
+    planned = plan_targets(conn, day_number)
+    due = planned + [r for r in due if r["item_id"] not in {p["item_id"] for p in planned}]
     recalled = recall_targets(conn, day_number)
     seen = {r["item_id"] for r in due}
     return due[: max(0, limit - len(recalled))] + [r for r in recalled if r["item_id"] not in seen]
 
 
-def link_vocabulary(conn: sqlite3.Connection, day_id: int, german: str) -> int:
-    """Record which items a turn used, so the day can be revisited later.
+def plan_targets(conn: sqlite3.Connection, day_number: int) -> list[sqlite3.Row]:
+    """The words the story workshop allocated to this day, as target rows."""
+    plan = storyplan.day_plan(day_number)
+    ids = [int(t["item_id"]) for t in (plan or {}).get("_targets", [])]
+    if not ids:
+        return []
+    return conn.execute(
+        """SELECT i.id AS item_id, 'text' AS modality, 1 AS rung, NULL AS due_at,
+                  i.lemma, i.gender, i.pos, i.sense_gloss_en, NULL AS day_number,
+                  NULL AS from_scene
+           FROM item i WHERE i.id IN (SELECT value FROM json_each(?))""",
+        (json.dumps(ids),),
+    ).fetchall()
 
-    Written on every turn rather than computed on demand: the transcript is
-    append-only and the link is what later days read, so paying once at write
-    time is right. Deliberately tolerant — a word that cannot be resolved is
-    skipped, not guessed at.
+
+def linked_items(conn: sqlite3.Connection, german: str) -> list[int]:
+    """Which items a turn used, so the day can be revisited later.
+
+    Resolved once, when the turn is written, and kept in the turn's event: the
+    link is what later days read. Deliberately tolerant — a word that cannot be
+    resolved is skipped, not guessed at.
     """
     index = wordlookup.build_index(conn)
     ids: set[int] = set()
@@ -277,13 +244,7 @@ def link_vocabulary(conn: sqlite3.Connection, day_id: int, german: str) -> int:
         row = conn.execute("SELECT id FROM item WHERE lemma = ? LIMIT 1", (entry.lemma,)).fetchone()
         if row:
             ids.add(int(row["id"]))
-    for item_id in ids:
-        conn.execute(
-            "INSERT OR IGNORE INTO story_vocab (day_id, item_id, first_seen) VALUES (?, ?, ?)",
-            (day_id, item_id, events.now()),
-        )
-    conn.commit()
-    return len(ids)
+    return sorted(ids)
 
 
 def _vocab_line(rows: list[sqlite3.Row]) -> str:
@@ -302,7 +263,7 @@ def _vocab_line(rows: list[sqlite3.Row]) -> str:
 
 
 def open_day(conn: sqlite3.Connection, day_number: int | None = None) -> Day:
-    """Today's episode, created with its opening line if it does not exist."""
+    """Today's episode, opened with its planned scene if it does not exist yet."""
     row = (
         conn.execute(
             "SELECT * FROM story_day WHERE status = 'open' ORDER BY day_number DESC LIMIT 1"
@@ -314,37 +275,54 @@ def open_day(conn: sqlite3.Connection, day_number: int | None = None) -> Day:
     if row is None:
         highest = conn.execute("SELECT coalesce(max(day_number), 0) FROM story_day").fetchone()[0]
         number = day_number or highest + 1
-        title, setting, npc, theme = _scene(number)
+        scene = storyplan.scene(number)
         targets = _targets(conn, day_number=number)
-        cur = conn.execute(
-            """INSERT INTO story_day (day_number, date, title, setting_de,
-                   setting_en, npc_name, npc_role, theme, target_ids,
-                   status, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)""",
-            (
-                number,
-                date_type.today().isoformat(),
-                title,
-                setting,
-                setting,
-                npc,
-                npc,
-                theme,
-                json.dumps([r["item_id"] for r in targets]),
-                events.now(),
-            ),
-        )
+        opened = {
+            "day": number,
+            "date": date_type.today().isoformat(),
+            "title": scene.title,
+            "setting": scene.setting,
+            "npc": scene.npc,
+            "theme": scene.theme,
+            "target_ids": [r["item_id"] for r in targets],
+        }
+        ts = events.now()
+        events.append(conn, "day_opened", opened, ts=ts)
+        project.apply(conn, ts, "day_opened", opened)
         conn.commit()
-        row = conn.execute("SELECT * FROM story_day WHERE id = ?", (cur.lastrowid,)).fetchone()
+        row = conn.execute("SELECT * FROM story_day WHERE day_number = ?", (number,)).fetchone()
 
     day = _load(conn, row)
     if not day.turns:
-        opening = _npc_turn(conn, day, [])
-        _save_turn(conn, day.id, 1, opening)
+        for ord_, line in enumerate(_opening(conn, day), start=1):
+            _save_turn(conn, day.day_number, ord_, line)
         day = _load(
             conn, conn.execute("SELECT * FROM story_day WHERE id = ?", (day.id,)).fetchone()
         )
     return day
+
+
+def _opening(conn: sqlite3.Connection, day: Day) -> list[Turn]:
+    """The planned opening lines, written and checked by the story workshop.
+
+    Without a plan for the day, the other character opens the scene live, as
+    every day did before the story was planned.
+    """
+    plan = storyplan.day_plan(day.day_number)
+    if not plan:
+        return [_npc_turn(conn, day, [])]
+    people = storyplan.cast()
+    return [
+        Turn(
+            "learner" if line["speaker"] == "learner" else "npc",
+            line["de"],
+            line["en"],
+            provenance=STORY,
+            validated=True,
+        )
+        for line in plan["opening"]
+        if line["speaker"] == "learner" or line["speaker"] in people
+    ]
 
 
 def _load(conn: sqlite3.Connection, row: sqlite3.Row) -> Day:
@@ -378,38 +356,25 @@ def _load(conn: sqlite3.Connection, row: sqlite3.Row) -> Day:
     )
 
 
-def _save_turn(conn: sqlite3.Connection, day_id: int, ord_: int, turn: Turn) -> None:
-    cursor = conn.execute(
-        """INSERT INTO story_turn (day_id, ord, speaker, de, en, learner_input,
-               input_lang, correction, provenance, validated, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
-        (
-            day_id,
-            ord_,
-            turn.speaker,
-            turn.de,
-            turn.en,
-            turn.learner_input,
-            turn.input_lang,
-            turn.correction,
-            turn.provenance,
-            int(turn.validated),
-            events.now(),
-        ),
-    )
+def _save_turn(conn: sqlite3.Connection, day_number: int, ord_: int, turn: Turn) -> None:
+    """A line of the conversation is a fact: an event, then its projection."""
+    payload = {
+        "day": day_number,
+        "ord": ord_,
+        "speaker": turn.speaker,
+        "de": turn.de,
+        "en": turn.en,
+        "learner_input": turn.learner_input,
+        "input_lang": turn.input_lang,
+        "correction": turn.correction,
+        "provenance": turn.provenance,
+        "validated": turn.validated,
+        "item_ids": linked_items(conn, turn.de),
+    }
+    ts = events.now()
+    events.append(conn, "story_turn", payload, ts=ts)
+    project.apply(conn, ts, "story_turn", payload)
     conn.commit()
-    link_vocabulary(conn, day_id, turn.de)
-    _remember(conn, db.inserted_id(cursor), turn)
-
-
-def _remember(conn: sqlite3.Connection, turn_id: int, turn: Turn) -> None:
-    """Embed the turn so it is searchable by meaning, for good.
-
-    Done inline rather than in a nightly batch because a turn that only becomes
-    searchable tomorrow is missing today. A missing embedder leaves the turn
-    unembedded for `memory index` to pick up later; the conversation goes on.
-    """
-    memory.remember(conn, "story_turn", turn_id, turn.de, f"{turn.de} — {turn.en}".strip(" —"))
 
 
 def _history(day: Day, limit: int = 10) -> str:
@@ -421,7 +386,19 @@ def _history(day: Day, limit: int = 10) -> str:
 
 
 def _npc_turn(conn: sqlite3.Connection, day: Day, targets: list[sqlite3.Row]) -> Turn:
-    scene = agent_service.Scene(day.setting_de, day.npc_name, day.theme, _vocab_line(targets))
+    plan = storyplan.day_plan(day.day_number) or {}
+    brief = " ".join(
+        part
+        for part in (
+            plan.get("npc_brief_en", ""),
+            f"Today's mission for him: {plan['main_mission_en']}" if plan else "",
+            f"Where the story is: {plan['summary_en']}" if plan else "",
+        )
+        if part
+    )
+    scene = agent_service.Scene(
+        day.setting_de, day.npc_name, day.theme, _vocab_line(targets), brief
+    )
     answer = agent_service.npc_line(conn, scene, _history(day) if day.turns else "")
     if answer.output is None:
         return Turn(
@@ -521,7 +498,7 @@ def speak(
     language = detect_language(text)
     learner = _check_learner(conn, text) if language == "de" else _render_learner(conn, day, text)
 
-    _save_turn(conn, day.id, len(day.turns) + 1, learner)
+    _save_turn(conn, day.day_number, len(day.turns) + 1, learner)
     _log_production(conn, session_id, _targets(conn, day_number=day.day_number), learner)
 
     return {
@@ -536,7 +513,7 @@ def reply(conn: sqlite3.Connection, day_number: int | None = None) -> dict[str, 
     """The other character's answer. Fetched after the learner's line is on screen."""
     day = open_day(conn, day_number)
     npc = _npc_turn(conn, day, _targets(conn, day_number=day.day_number))
-    _save_turn(conn, day.id, len(day.turns) + 1, npc)
+    _save_turn(conn, day.day_number, len(day.turns) + 1, npc)
 
     return {
         "turn": npc.__dict__,

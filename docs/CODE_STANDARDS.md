@@ -24,9 +24,10 @@
    - The backend reaches a model only through `backend/agent_service.py`, one function
      per task.
    - Practice material is generated only through `backend/generation.py`.
-   - Embeddings are written only by `memory.remember` and `memory.index`.
-   - The event log is written only by `events.append`; the derived tables only by
-     `project.py`.
+   - Chroma is written only by `backend/store.py`. The event log goes through
+     `events.append` (Chroma first); content goes through `store.put`; model calls
+     through `store.append_model_call`. The SQL tables are a read model only.
+   - The derived tables are written only by `project.py`.
    - The web app reaches the backend only through `web/src/lib/api.ts`.
 9. Each module has one job, and its name says what it is.
    - A module uses another through what that module is for, and never borrows its
@@ -49,13 +50,15 @@
 
 These are not style. Breaking one is a bug even when the tests pass.
 
-1. **`event` is append-only.** Never UPDATE or DELETE a row; triggers reject it. A new
-   kind of fact is a new event kind plus a clause in `project.py`, with a test that
-   appends it, drops the derived tables, rebuilds and compares.
+1. **History is append-only.** Chroma collections `events`, `memory`, `story_runs` and
+   `model_calls` never replace or delete. The SQL `event` table mirrors that and its
+   triggers still reject UPDATE/DELETE. A new kind of learner fact is a new event kind
+   plus a clause in `project.py`, with a test that appends it, drops the derived
+   tables, rebuilds and compares.
 2. **Derived tables are written only by `project.py`** and rebuild from the log alone.
 3. **No model call in scheduling or deterministic grading.** `core`, `fsrs`,
    `scheduler`, `grader` and `lexicon` make no network call and import no web, session or
-   model module; they may read SQLite.
+   model module; they may read the SQL read model.
 4. **No German reaches the learner unvalidated.** Everything generated passes the
    syllabus check. When a field is added to a generated shape, decide at once whether
    it is German or structure; if structure, add it to `agent.structured.STRUCTURAL_KEYS`
@@ -81,9 +84,9 @@ These are not style. Breaking one is a bug even when the tests pass.
 16. Tests never call a model or an embedder: `conftest.py` puts a stub model behind
     every task and makes the embedder unreachable. A test that needs replies queues them
     on the stub; one that needs vectors supplies a fake.
-17. `conftest.py` points `JANA_DB` at a temporary file for every test. A test that
-    touches `data/jana.db` corrupts a real learning history; checks on the real data
-    belong in `backend/audit.py`, which only reads.
+17. `conftest.py` points `JANA_DB` and `store.CHROMA_PATH` at temporary paths for every
+    test. A test that touches `data/chroma/` or the archived SQLite corrupts real
+    history; checks on the real data belong in `backend/audit.py`, which only reads.
 18. Prefer a test that holds an invariant over one that pins an output. Read a failing
     assertion before changing anything; never loosen one to get a green run.
 

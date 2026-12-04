@@ -10,17 +10,21 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 import context
-from agent import instructions
+from agent import instructions, storyteller
 from agent.models import Messages, ModelClient
 from agent.schemas import (
     CorrectionResult,
+    DayPlan,
     GrammarExplanation,
     JsonObject,
     LearnerLine,
     NpcLine,
+    Preference,
     SchreibenGrade,
     SentenceExplanation,
     SprechenGrade,
+    StoryBible,
+    StoryVerdict,
     TutorTurn,
 )
 from agent.structured import (
@@ -52,6 +56,9 @@ class Scene:
     npc: str
     theme: str
     vocabulary: str
+    # The day's brief from the story plan: how this character behaves today, the
+    # learner's mission, where the story is. Empty before the story is written.
+    brief: str = ""
 
 
 def npc_line(client: ModelClient, check: Checker, scene: Scene, history: str) -> Answer[NpcLine]:
@@ -59,6 +66,7 @@ def npc_line(client: ModelClient, check: Checker, scene: Scene, history: str) ->
         setting=scene.setting,
         npc=scene.npc,
         theme=scene.theme,
+        brief=f"Today: {scene.brief}" if scene.brief else "",
         vocabulary=(
             f"Work these words in naturally if you can: {scene.vocabulary}"
             if scene.vocabulary
@@ -169,3 +177,33 @@ def _tutor_german(output: TutorTurn) -> list[str]:
 def _rewritten_german(output: SchreibenGrade) -> list[str]:
     """The German the grader writes for him to learn from; what he wrote is his own."""
     return [output.better_version, *(fix.should_be for fix in output.corrections)]
+
+
+# ------------------------------------------------------------------ the story
+def story_bible(client: ModelClient, spine: str, brief: str) -> Answer[StoryBible]:
+    """The cast, places and sixty one-line outlines. One long call."""
+    system = instructions.load("story_bible").render(spine=spine)
+    return ask(client, Prompt(system, brief, temperature=0.9, max_tokens=8000), StoryBible)
+
+
+def write_day(
+    client: storyteller.ToolClient,
+    brief: str,
+    tools: list[storyteller.Tool],
+    validate: storyteller.Validator,
+) -> storyteller.AgentRun[DayPlan]:
+    """One day, researched with tools and submitted when its German passes."""
+    job = storyteller.Assignment(instructions.load("story_day").render(), brief, DayPlan, validate)
+    return storyteller.run(client, job, tools)
+
+
+def judge_day(client: ModelClient, context: str, day: str) -> Answer[StoryVerdict]:
+    system = instructions.load("story_judge").render()
+    prompt = Prompt(system, f"{context}\n\nTHE DAY:\n{day}", temperature=0.1, max_tokens=1200)
+    return ask(client, prompt, StoryVerdict)
+
+
+def compare_days(client: ModelClient, context: str, a: str, b: str) -> Answer[Preference]:
+    system = instructions.load("story_compare").render()
+    user = f"{context}\n\nVERSION A:\n{a}\n\nVERSION B:\n{b}"
+    return ask(client, Prompt(system, user, temperature=0.0, max_tokens=300), Preference)

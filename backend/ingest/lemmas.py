@@ -25,7 +25,7 @@ import re
 import sqlite3
 import time
 
-from backend import agent_service, lexicon, wordlookup
+from backend import agent_service, lexicon, readmodel, wordlookup
 from backend.db import connect, init_db
 
 BATCH = 40
@@ -158,6 +158,9 @@ def main() -> None:
     print(
         f"\ndone in {time.perf_counter() - started:.0f}s · {added} new lemmas · {total} items total"
     )
+
+    # The read model is thrown away at exit; Chroma is what keeps this work.
+    print("published to Chroma:", readmodel.publish(conn))
 
 
 if __name__ == "__main__":

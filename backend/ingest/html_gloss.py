@@ -18,6 +18,7 @@ import sqlite3
 import unicodedata
 from pathlib import Path
 
+from backend import readmodel
 from backend.config import CORPUS_ROOT, GLOSS_NAME_SUBSTRINGS, fold
 from backend.db import connect, init_db
 
@@ -163,6 +164,9 @@ def main() -> None:
     conn = connect()
     init_db(conn)
     print(f"inserted {load(conn, all_rows)} new items")
+
+    # The read model is thrown away at exit; Chroma is what keeps this work.
+    print("published to Chroma:", readmodel.publish(conn))
 
 
 if __name__ == "__main__":

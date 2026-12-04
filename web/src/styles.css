@@ -5,7 +5,7 @@
    six variables and ~180 hand-tuned values, which is why nothing lined up: no
    two panels shared a radius and no two labels shared a size.
 
-   Palette rationale. The journey is Hyderabad → Hamburg, so the signature is a
+   Palette rationale. The journey is India → Berlin, so the signature is a
    warm saffron→gold that belongs to both flags. It is spent in exactly one
    place at a time — brand, active state, or primary action — and never as
    decoration, because a gradient used everywhere stops meaning anything.
@@ -425,6 +425,9 @@ h2{margin:0 0 var(--s1); font-family:var(--font-display);
   box-shadow:var(--ring)}
 .composer__hint{margin:var(--s3) 0 0; text-align:center; font-size:var(--t-xs); color:var(--ink-3)}
 .composer__hint b{color:var(--saffron); font-weight:600}
+.composer__mission{margin:0 0 var(--s3); font-size:var(--t-xs); color:var(--ink-2); line-height:1.45}
+.composer__mission b,.rack__mission b{color:var(--saffron); font-weight:600}
+.rack__mission{margin:var(--s3) 0 0; color:var(--ink-2); line-height:1.5; max-width:62ch}
 
 .mic{flex:none; width:50px; height:50px; border-radius:var(--r-md);
   border:1px solid var(--line); background:rgba(255,107,122,.14); font-size:19px;
@@ -1012,8 +1015,9 @@ h2{margin:0 0 var(--s1); font-family:var(--font-display);
 .codex__chip.g-die{border-left:3px solid var(--rose)}
 .codex__chip.g-das{border-left:3px solid var(--jade)}
 .codex__list{list-style:none; padding:0; margin:0}
-.codex__list li{display:flex; justify-content:space-between; gap:var(--s3);
+.codex__list li{display:flex; flex-wrap:wrap; justify-content:space-between; gap:var(--s3);
   padding:12px 4px; border-bottom:1px solid var(--line)}
+.codex__about{flex-basis:100%; margin:0; color:var(--ink-2); font-size:13px; line-height:1.5}
 .codex__list li.is-locked{opacity:.4}
 .codex__list span{color:var(--ink-3); font-size:13px}
 

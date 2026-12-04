@@ -16,8 +16,9 @@ threw it away. Three things were lost each time:
     which model was serving when quality dipped — none of that is answerable if
     the artefacts are discarded.
 
-So every generated task is written to `exercise`, embedded into the semantic
-store, and reused. Retrieval prefers what he has not seen; only when the bank is
+So every generated task is written to Chroma's `exercises` collection (with a
+vector, so it can be found by meaning), mirrored into the read model, and reused.
+Retrieval prefers what he has not seen; only when the bank is
 exhausted for a (module, Teil, day) does it generate something new.
 
 The bank is content, not learner state — the same distinction as `sentence`. His
@@ -31,7 +32,7 @@ import json
 import sqlite3
 from typing import Any
 
-from backend import agent_service, db, events, memory
+from backend import agent_service, events, project, store
 
 # How many unseen exercises to keep per slot before the generator stops adding.
 TARGET_PER_SLOT = 8
@@ -55,44 +56,58 @@ def save(
     if existing:
         return int(existing["id"])
 
-    cursor = conn.execute(
+    exercise_id = conn.execute("SELECT coalesce(max(id), 0) + 1 FROM exercise").fetchone()[0]
+    row = {
+        "sql_id": exercise_id,
+        "item_ids": json.dumps(item_ids or []),
+        "module": modul,
+        "task_type": f"{modul}_teil{teil}" if teil else modul,
+        "prompt": task.get("instruction_de", ""),
+        "reference_answer": "",
+        "source": "generated",
+        "generated_by": task.get("provenance", "unknown"),
+        "validated": bool(task.get("validated")),
+        "body": body,
+        "teil": teil,
+        "day": task.get("day"),
+        "grammar_point_id": grammar_point_id,
+        "created_at": events.now(),
+    }
+    # Chroma first: the read model row below is rebuilt from this record at the
+    # next start, so a crash in between loses nothing.
+    german = " ".join(agent_service.german_strings(task.get("body", {})))[:2000]
+    store.put(
+        "exercises",
+        [
+            store.Record(
+                f"exercise:{exercise_id}", f"{modul} Teil {teil}: {german or body[:2000]}", row
+            )
+        ],
+    )
+    conn.execute(
         """INSERT INTO exercise
-               (item_ids, exam_module, task_type, prompt, reference_answer,
+               (id, item_ids, exam_module, task_type, prompt, reference_answer,
                 distractors_json, source, generated_by, validated,
                 body_json, teil, day_number, grammar_point_id, created_at,
                 seen_count)
-           VALUES (?, ?, ?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, 0)""",
+           VALUES (?, ?, ?, ?, ?, '', NULL, 'generated', ?, ?, ?, ?, ?, ?, ?, 0)""",
         (
-            json.dumps(item_ids or []),
+            exercise_id,
+            row["item_ids"],
             modul,
-            f"{modul}_teil{teil}" if teil else modul,
-            task.get("instruction_de", ""),
-            "",
-            "generated",
-            task.get("provenance", "unknown"),
-            int(bool(task.get("validated"))),
+            row["task_type"],
+            row["prompt"],
+            row["generated_by"],
+            int(row["validated"]),
             body,
             teil,
-            task.get("day"),
+            row["day"],
             grammar_point_id,
-            events.now(),
+            row["created_at"],
         ),
     )
     conn.commit()
-    exercise_id = db.inserted_id(cursor)
-    _remember(conn, exercise_id, modul, teil, task)
     return exercise_id
-
-
-def _remember(
-    conn: sqlite3.Connection, exercise_id: int, modul: str, teil: int | None, task: dict[str, Any]
-) -> None:
-    """Embed the task so it can be found by meaning, not just by module and Teil."""
-    german = " ".join(agent_service.german_strings(task.get("body", {})))[:2000]
-    if german.strip():
-        memory.remember(
-            conn, "exercise", exercise_id, german[:400], f"{modul} Teil {teil}: {german}"
-        )
 
 
 def unseen(
@@ -137,11 +152,10 @@ def get(conn: sqlite3.Connection, exercise_id: int) -> dict[str, Any] | None:
 
 
 def mark_seen(conn: sqlite3.Connection, exercise_id: int) -> None:
-    conn.execute(
-        "UPDATE exercise SET seen_count = coalesce(seen_count,0) + 1,"
-        " last_seen_at = ? WHERE id = ?",
-        (events.now(), exercise_id),
-    )
+    """Seeing an exercise is the learner's history, not the exercise's: an event."""
+    ts = events.now()
+    events.append(conn, "exercise_seen", {"exercise_id": exercise_id}, ts=ts)
+    project.apply(conn, ts, "exercise_seen", {"exercise_id": exercise_id})
     conn.commit()
 
 

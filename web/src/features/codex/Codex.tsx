@@ -75,12 +75,14 @@ function GrammarList({ points }: { points: GrammarPoint[] }) {
 }
 
 function PersonList({ people }: { people: CodexPerson[] }) {
+  if (!people.length) return <p className="muted" style={{ padding: 24 }}>{copy.codex.unwritten}</p>;
   return (
     <ul className="codex__list">
       {people.map((p) => (
-        <li key={p.name} className={p.unlocked ? "" : "is-locked"}>
+        <li key={p.id} className={p.unlocked ? "" : "is-locked"}>
           <b>{p.unlocked ? p.name : "???"}</b>
           <span>{p.unlocked ? p.role : copy.codex.neverSeen} · {copy.codex.fromDay(p.first_day)}</span>
+          {p.about ? <p className="codex__about">{p.about}</p> : null}
         </li>
       ))}
     </ul>
@@ -88,12 +90,14 @@ function PersonList({ people }: { people: CodexPerson[] }) {
 }
 
 function PlaceList({ places }: { places: CodexPlace[] }) {
+  if (!places.length) return <p className="muted" style={{ padding: 24 }}>{copy.codex.unwritten}</p>;
   return (
     <ul className="codex__list">
       {places.map((p) => (
-        <li key={p.name} className={p.unlocked ? "" : "is-locked"}>
+        <li key={p.id} className={p.unlocked ? "" : "is-locked"}>
           <b>{p.unlocked ? p.name : "???"}</b>
           <span>{copy.codex.fromDay(p.first_day)}</span>
+          {p.about ? <p className="codex__about">{p.about}</p> : null}
         </li>
       ))}
     </ul>

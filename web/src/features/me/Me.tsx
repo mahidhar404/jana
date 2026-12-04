@@ -35,12 +35,12 @@ export function Me() {
         <div className="panel" style={{ marginTop: 24 }}>
           <p className="gmap__title">{copy.me.models}</p>
           <p>
-            <span className={`dot ${health.ollama ? "dot--on" : "dot--off"}`} />
-            {copy.me.local}: {health.local_model || "—"}
+            <span className={`dot ${health.deepseek.up ? "dot--on" : "dot--off"}`} />
+            {copy.me.remote}: {health.deepseek.model || "—"}
           </p>
           <p>
-            <span className={`dot ${health.remote ? "dot--on" : "dot--off"}`} />
-            {copy.me.remote}: {health.remote_model || "—"}
+            <span className={`dot ${health.gemma.up ? "dot--on" : "dot--off"}`} />
+            {copy.me.local}: {health.gemma.model || "—"}
           </p>
         </div>
       ) : null}

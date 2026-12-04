@@ -41,9 +41,10 @@ import shutil
 import sqlite3
 import subprocess
 from dataclasses import dataclass
+from datetime import UTC, datetime
 from pathlib import Path
 
-from backend import db, memory
+from backend import memory, store
 
 WHISPER_HOME = Path.home() / ".cache" / "jana" / "whisper.cpp"
 WHISPER_BIN_CANDIDATES = (
@@ -272,19 +273,30 @@ def cut(wav: Path, clip: Clip, destination: Path) -> None:
 
 # ------------------------------------------------------------------ storage
 def save(conn: sqlite3.Connection, clip: Clip, path: str) -> int:
-    cursor = conn.execute(
-        """INSERT OR IGNORE INTO clip
-               (source, start_s, end_s, text, path, created_at)
-           VALUES (?, ?, ?, ?, ?, datetime('now'))""",
-        (clip.source, clip.start_s, clip.end_s, clip.text, path),
+    """Keep a cut clip: in Chroma (with its vector), then in the read model."""
+    row = conn.execute("SELECT id FROM clip WHERE path = ?", (path,)).fetchone()
+    if row:
+        return int(row["id"])
+    clip_id = conn.execute("SELECT coalesce(max(id), 0) + 1 FROM clip").fetchone()[0]
+    created = datetime.now(UTC).isoformat(timespec="seconds")
+    meta = {
+        "sql_id": clip_id,
+        "source": clip.source,
+        "start_s": clip.start_s,
+        "end_s": clip.end_s,
+        "seconds": round(clip.end_s - clip.start_s, 2),
+        "path": path,
+        "exam": clip.source.startswith("pruefungstraining"),
+        "created_at": created,
+    }
+    store.put("clips", [store.Record(f"clip:{clip_id}", clip.text, meta)])
+    conn.execute(
+        "INSERT INTO clip (id, source, start_s, end_s, text, path, created_at)"
+        " VALUES (?, ?, ?, ?, ?, ?, ?)",
+        (clip_id, clip.source, clip.start_s, clip.end_s, clip.text, path, created),
     )
     conn.commit()
-    if cursor.rowcount:
-        clip_id = db.inserted_id(cursor)
-        memory.remember(conn, "clip", clip_id, clip.text)
-        return clip_id
-    row = conn.execute("SELECT id FROM clip WHERE path = ?", (path,)).fetchone()
-    return int(row["id"]) if row else 0
+    return clip_id
 
 
 # Where the threshold comes from, measured against this corpus rather than
@@ -358,7 +370,7 @@ def prune(conn: sqlite3.Connection) -> int:
         if looks_german(row["text"]):
             continue
         Path(row["path"]).unlink(missing_ok=True)
-        memory.forget(conn, "clip", row["id"])
+        store.remove("clips", [f"clip:{row['id']}"])
         conn.execute("DELETE FROM clip WHERE id = ?", (row["id"],))
         removed += 1
     conn.commit()

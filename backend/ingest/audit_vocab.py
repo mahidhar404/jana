@@ -25,7 +25,7 @@ import json
 import sqlite3
 import time
 
-from backend import agent_service, memory
+from backend import agent_service, readmodel, store
 from backend.db import connect, init_db
 
 BATCH = 50
@@ -82,7 +82,7 @@ def drop(conn: sqlite3.Connection, words: list[str]) -> int:
         ).fetchone()
         if studied:
             continue
-        memory.forget(conn, "item", row["id"])
+        store.remove("words", [f"word:{row['id']}"])
         conn.execute("DELETE FROM story_vocab WHERE item_id = ?", (row["id"],))
         conn.execute("DELETE FROM item WHERE id = ?", (row["id"],))
         removed += 1
@@ -117,6 +117,9 @@ def main() -> None:
         f"in {time.perf_counter() - started:.0f}s · {total} items remain"
     )
     print("  sample:", rejected[:20])
+
+    # The read model is thrown away at exit; Chroma is what keeps this work.
+    print("published to Chroma:", readmodel.publish(conn))
 
 
 if __name__ == "__main__":

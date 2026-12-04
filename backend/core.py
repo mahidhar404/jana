@@ -41,7 +41,7 @@ from dataclasses import asdict, dataclass
 from datetime import date
 from typing import Any
 
-from backend import db, events, grader, scheduler
+from backend import events, grader, project, scheduler
 from backend.project import rebuild
 
 NEW_REPS = 2  # correct answers needed to retire a new item today
@@ -209,20 +209,18 @@ class Engine:
         if not questions:
             return None
 
-        cur = conn.execute(
-            "INSERT INTO session (date, planned_json, started_at) VALUES (?, ?, ?)",
-            (
-                date.today().isoformat(),
-                json.dumps([asdict(q) for q in questions], ensure_ascii=False),
-                events.now(),
-            ),
-        )
-        session_id = db.inserted_id(cur)
+        # The session is a fact in the log like everything else; the `session` row
+        # is its projection (project.apply), so a replay brings it back.
+        session_id = conn.execute("SELECT coalesce(max(id), 0) + 1 FROM session").fetchone()[0]
+        started = {
+            "session_id": session_id,
+            "date": date.today().isoformat(),
+            "planned": [asdict(q) for q in questions],
+        }
+        ts = events.now()
+        events.append(conn, "session_started", started, ts=ts)
+        project.apply(conn, ts, "session_started", started)
         conn.commit()
-
-        events.append(
-            conn, "session_started", {"session_id": session_id, "date": date.today().isoformat()}
-        )
         seen = {r["item_id"] for r in reviews}
         for q in questions:
             if q.item_id not in seen:
@@ -252,11 +250,7 @@ class Engine:
         return cls.resume(conn, row["id"]) if row else None
 
     def finish(self) -> None:
-        self.conn.execute(
-            "UPDATE session SET ended_at = ? WHERE id = ?", (events.now(), self.session_id)
-        )
-        self.conn.commit()
-        events.append(
+        events.append(  # rebuild() below projects ended_at from this
             self.conn,
             "session_ended",
             {"session_id": self.session_id, "n_attempts": self._tally()["asked"]},

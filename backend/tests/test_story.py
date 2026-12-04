@@ -13,8 +13,11 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from backend import story
+import pytest
+
+from backend import story, storyplan
 from backend.db import connect, init_db
+from backend.tests import story_fixtures
 
 
 class TestLanguageDetection(unittest.TestCase):
@@ -50,34 +53,43 @@ class TestLanguageDetection(unittest.TestCase):
         assert story.detect_language("123 !!!") == "en"
 
 
-class TestArc(unittest.TestCase):
-    def test_arc_is_long_enough_to_reach_the_exam(self) -> None:
-        """One episode a day must cover the runway without repeating early."""
-        assert len(story.ARC) >= 60
+class TestSpine(unittest.TestCase):
+    """The hand-written spine the generated story must follow."""
 
-    def test_every_episode_is_fully_specified(self) -> None:
-        for title, setting, npc, theme in story.ARC:
-            assert title
-            assert setting
-            assert npc
-            assert theme
+    def test_sixty_days_in_six_acts_without_gaps(self) -> None:
+        assert len(storyplan.SPINE) == storyplan.DAYS == 60
+        covered = [d for act in storyplan.ACTS for d in range(act["from_day"], act["to_day"] + 1)]
+        assert covered == list(range(1, 61))
 
-    def test_arc_covers_the_core_goethe_topics(self) -> None:
-        themes = {theme for _, _, _, theme in story.ARC}
+    def test_every_day_has_a_topic_and_a_beat(self) -> None:
+        for topic, beat in storyplan.SPINE:
+            assert topic
+            assert beat
+
+    def test_it_lands_on_day_one_and_marries_on_day_sixty(self) -> None:
+        assert "lands" in storyplan.SPINE[0][1]
+        assert "wedding" in storyplan.SPINE[-1][1]
+
+    def test_the_spine_covers_the_core_goethe_topics(self) -> None:
+        topics = {topic for topic, _ in storyplan.SPINE}
         for required in (
             "Wohnen",
-            "Arbeit",
+            "Arbeit und Beruf",
             "Gesundheit",
             "Reisen",
             "Einkaufen",
-            "Behörden",
-            "Bildung",
+            "Ämter und Behörden",
+            "Familie",
+            "Freizeit und Hobbys",
         ):
-            assert required in themes
+            assert required in topics
 
-    def test_days_wrap_rather_than_running_out(self) -> None:
-        first = story._scene(1)
-        assert story._scene(len(story.ARC) + 1) == first
+    def test_an_unwritten_day_falls_back_to_the_spine(self) -> None:
+        scene = storyplan.scene(12)
+        assert not scene.planned
+        assert scene.theme == storyplan.SPINE[11][0]
+        with pytest.raises(ValueError, match="outside the story"):
+            storyplan.scene(61)
 
 
 class TestDayPersistence(unittest.TestCase):
@@ -136,3 +148,17 @@ class TestExchangeIsTwoPhases(unittest.TestCase):
         source = inspect.getsource(story.say)
         assert "speak(" in source
         assert "reply(" in source
+
+
+def test_a_planned_day_opens_with_its_checked_scene_and_no_model_call(tmp_path) -> None:
+    story_fixtures.write_bible()
+    story_fixtures.write_day(1)
+    conn = connect(tmp_path / "r.db")
+    init_db(conn)
+    day = story.open_day(conn, 1)
+    assert [t.de for t in day.turns][:2] == ["Hallo! Brauchen Sie Hilfe?", "Ja, bitte."]
+    assert all(t.provenance == story.STORY and t.validated for t in day.turns)
+    assert day.title == "Der Supermarkt"
+    assert day.npc_name == "Lena"
+    # His character's planned line is not one of his twelve turns.
+    assert day.learner_turns == 0

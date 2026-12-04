@@ -24,7 +24,7 @@ import re
 import sqlite3
 import time
 
-from backend import agent_service
+from backend import agent_service, readmodel
 from backend.db import connect, init_db
 
 BATCH = 40
@@ -181,6 +181,9 @@ def main() -> None:
         f"\ndone in {time.perf_counter() - started:.0f}s · {written} glossed, "
         f"{merged} duplicates merged, {remaining} still missing"
     )
+
+    # The read model is thrown away at exit; Chroma is what keeps this work.
+    print("published to Chroma:", readmodel.publish(conn))
 
 
 if __name__ == "__main__":

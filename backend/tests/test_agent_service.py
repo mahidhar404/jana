@@ -90,4 +90,3 @@ def test_a_grade_is_totalled_from_the_four_criteria(conn, stub_model: StubModel)
 
 def test_use_routes_every_task_to_the_given_client(stub_model: StubModel) -> None:
     assert agent_service.authoring() is stub_model
-    assert agent_service.local() is stub_model

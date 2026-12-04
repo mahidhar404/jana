@@ -22,7 +22,7 @@ import re
 import sqlite3
 from pathlib import Path
 
-from backend import lexicon
+from backend import lexicon, readmodel
 from backend.db import connect, init_db
 from backend.ingest.pdftext import extract
 
@@ -352,6 +352,9 @@ def main() -> None:
     init_db(conn)
     ni, ns = load(conn, items, sents, f"goethe:{path.name}")
     print(f"  inserted {ni} items, {ns} sentences")
+
+    # The read model is thrown away at exit; Chroma is what keeps this work.
+    print("published to Chroma:", readmodel.publish(conn))
 
 
 if __name__ == "__main__":

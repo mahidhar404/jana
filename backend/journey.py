@@ -1,9 +1,10 @@
-"""The sixty-day map, derived from the arc and the event log.
+"""The sixty-day map, derived from the story plan and the event log.
 
 This module does not open days, call a model, or write anything. The journey
-is a *view*: sixty nodes whose state is computed from `story_day` plus the
-hand-written `ARC`. Dropping the tables and replaying still produces the same
-map, because the only facts it reads are already in the log-backed story.
+is a *view*: sixty nodes whose titles and missions come from the story plan in
+Chroma (`storyplan`) and whose state comes from the projected `story_day` and
+`story_turn` tables. Dropping the tables and replaying still produces the same
+map, because the only facts it reads are in the log.
 
 Acts are English. The episode titles stay German — they are material, not
 chrome — but the learner has to be able to see *where they are in the story*
@@ -15,20 +16,15 @@ from __future__ import annotations
 import sqlite3
 from typing import Any
 
+from backend import storyplan
 from backend.grammar import progress as grammar_progress
-from backend.story import ARC, TURNS_PER_DAY, day_vocabulary
+from backend.story import STORY, TURNS_PER_DAY, day_vocabulary
 
-# Six acts of ten days. The names are the journey, not the syllabus: a learner
-# who can see "Act II · Finding a rhythm" on day 14 has a reason to open day 15
-# that "theme: Gesundheit" will never supply.
-ACTS: list[dict[str, Any]] = [
-    {"id": 1, "name": "Arrival", "place": "Frankfurt → Berlin", "from_day": 1, "to_day": 10},
-    {"id": 2, "name": "Finding a rhythm", "place": "Neukölln", "from_day": 11, "to_day": 20},
-    {"id": 3, "name": "Making a life", "place": "The city", "from_day": 21, "to_day": 30},
-    {"id": 4, "name": "Settling in", "place": "Berlin", "from_day": 31, "to_day": 40},
-    {"id": 5, "name": "Belonging", "place": "Kreuzberg", "from_day": 41, "to_day": 50},
-    {"id": 6, "name": "The last stretch", "place": "The exam centre", "from_day": 51, "to_day": 60},
-]
+# Six acts of ten days, from the story's spine. The names are the journey, not
+# the syllabus: "Act II · First dates" on day 14 is a reason to open day 15 that
+# "theme: Gesundheit" will never supply.
+ACTS: list[dict[str, Any]] = [{**act, "place": act["name_de"]} for act in storyplan.ACTS]
+TOTAL_DAYS = storyplan.DAYS
 
 # Every fifth day is a checkpoint: exam format, real timing. Not a reward and
 # not optional flavour — it is the measuring instrument the intent file names.
@@ -68,9 +64,11 @@ def _opened(conn: sqlite3.Connection) -> dict[int, sqlite3.Row]:
 
 
 def _learner_turns(conn: sqlite3.Connection, day_id: int) -> int:
+    """His own lines; a planned opening line given to his character does not count."""
     return conn.execute(
-        "SELECT count(*) FROM story_turn WHERE day_id = ? AND speaker = 'learner'",
-        (day_id,),
+        "SELECT count(*) FROM story_turn WHERE day_id = ? AND speaker = 'learner'"
+        " AND coalesce(provenance, '') != ?",
+        (day_id, STORY),
     ).fetchone()[0]
 
 
@@ -82,13 +80,13 @@ def _new_words(conn: sqlite3.Connection, day_id: int) -> int:
 
 def today_number(opened: dict[int, sqlite3.Row], turns: dict[int, int]) -> int:
     """The first incomplete day. Sequential on purpose — the app decides."""
-    for n in range(1, len(ARC) + 1):
+    for n in range(1, TOTAL_DAYS + 1):
         row = opened.get(n)
         if row is None:
             return n
         if turns.get(n, 0) < TURNS_PER_DAY:
             return n
-    return len(ARC)
+    return TOTAL_DAYS
 
 
 def build(conn: sqlite3.Connection) -> dict[str, Any]:
@@ -98,8 +96,11 @@ def build(conn: sqlite3.Connection) -> dict[str, Any]:
     words = {n: _new_words(conn, row["id"]) for n, row in opened.items()}
     today = today_number(opened, turns)
 
+    plans = storyplan.all_days()
     days = []
-    for n, (title, setting, npc, theme) in enumerate(ARC, start=1):
+    for n in range(1, TOTAL_DAYS + 1):
+        scene = storyplan.scene(n, plans)
+        plan = scene.plan or {}
         learner = turns.get(n, 0)
         complete = learner >= TURNS_PER_DAY
         if complete:
@@ -111,10 +112,15 @@ def build(conn: sqlite3.Connection) -> dict[str, Any]:
         days.append(
             {
                 "day": n,
-                "title": title,
-                "setting": setting,
-                "npc": npc,
-                "theme": theme,
+                "title": scene.title,
+                "title_en": plan.get("title_en", ""),
+                "setting": scene.setting,
+                "npc": scene.npc,
+                "theme": scene.theme,
+                # A game shows today's mission and what is done, never the future.
+                "mission": plan.get("main_mission_en", "") if state != "locked" else "",
+                "summary": plan.get("summary_en", "") if state == "done" else "",
+                "written": scene.planned,
                 "state": state,
                 "checkpoint": n % CHECKPOINT_EVERY == 0,
                 "turns_used": learner,
@@ -134,7 +140,7 @@ def build(conn: sqlite3.Connection) -> dict[str, Any]:
 
     return {
         "today": today,
-        "total_days": len(ARC),
+        "total_days": TOTAL_DAYS,
         "acts": ACTS,
         "days": days,
         "words_to_b1": max(0, total_items - tracked),
@@ -150,7 +156,7 @@ def day_detail(conn: sqlite3.Connection, day: int) -> dict[str, Any]:
     encoding-specificity argument made visible: you practise the scene you
     were just in, in the format the exam will ask.
     """
-    if day < 1 or day > len(ARC):
+    if day < 1 or day > TOTAL_DAYS:
         raise ValueError(f"day {day} is outside the arc")
 
     journey = build(conn)
@@ -167,6 +173,7 @@ def day_detail(conn: sqlite3.Connection, day: int) -> dict[str, Any]:
     if node["state"] != "locked":
         vocab = day_vocabulary(conn, day)
 
+    planned = (storyplan.day_plan(day) or {}).get("_targets", [])
     who = node["npc"].split(",")[-1].strip()
     cta = "replay" if node["state"] == "done" else ("resume" if node["turns_used"] else "start")
 
@@ -187,7 +194,8 @@ def day_detail(conn: sqlite3.Connection, day: int) -> dict[str, Any]:
                 "kind": "vocabulary",
                 "hero": False,
                 "minutes": MINUTES["vocabulary"],
-                "count": len(vocab) or node["new_words"],
+                # Before the scene is played, the words the story plan gave the day.
+                "count": len(vocab) or len(planned) or node["new_words"],
                 "who": who,
             }
         )
@@ -302,30 +310,30 @@ def codex(conn: sqlite3.Connection) -> dict[str, Any]:
         for r in words_rows
     ]
 
-    people: list[dict[str, Any]] = []
-    seen_people: set[str] = set()
-    places: list[dict[str, Any]] = []
-    seen_places: set[str] = set()
-    for n, (title, setting, npc, _theme) in enumerate(ARC, start=1):
-        if npc not in seen_people:
-            seen_people.add(npc)
-            people.append(
-                {
-                    "name": npc,
-                    "role": title,
-                    "first_day": n,
-                    "unlocked": n in unlocked_days,
-                }
-            )
-        if setting not in seen_places:
-            seen_places.add(setting)
-            places.append(
-                {
-                    "name": setting,
-                    "first_day": n,
-                    "unlocked": n in unlocked_days,
-                }
-            )
+    # People and places are the story's cast, from the bible DeepSeek wrote. Until
+    # the story has been written there are none, and the codex says so.
+    first = storyplan.first_days()
+    people = [
+        {
+            "id": person["id"],
+            "name": person["name"],
+            "role": person["role_en"],
+            "about": person["description_en"] if first[person["id"]] in unlocked_days else "",
+            "first_day": first[person["id"]],
+            "unlocked": first[person["id"]] in unlocked_days,
+        }
+        for person in sorted(storyplan.cast().values(), key=lambda c: first[c["id"]])
+    ]
+    places = [
+        {
+            "id": place["id"],
+            "name": place["name_de"],
+            "about": place["description_en"] if first[place["id"]] in unlocked_days else "",
+            "first_day": first[place["id"]],
+            "unlocked": first[place["id"]] in unlocked_days,
+        }
+        for place in sorted(storyplan.places().values(), key=lambda p: first[p["id"]])
+    ]
 
     total_items = conn.execute("SELECT count(*) FROM item").fetchone()[0]
     collected = conn.execute(

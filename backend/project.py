@@ -18,8 +18,10 @@ event log was bought for, collected earlier than expected.
 from __future__ import annotations
 
 import argparse
+import json
 import sqlite3
 from datetime import datetime, timedelta
+from typing import Any
 
 from backend import fsrs
 from backend.db import DERIVED_TABLES, EXAM_DATE, connect, init_db
@@ -63,10 +65,89 @@ def _blank(rung: int, ts: str) -> dict:
     }
 
 
+# Read-model tables that are pure projections of the log (since 4 December 2026,
+# when the log moved to Chroma). Children before parents, for the foreign keys.
+PROJECTED_TABLES = ("story_vocab", "story_turn", "story_day", "session")
+PROJECTED_KINDS = ("day_opened", "story_turn", "session_started", "session_ended", "exercise_seen")
+
+
+def apply(conn: sqlite3.Connection, ts: str, kind: str, p: dict[str, Any]) -> None:
+    """Project one story, session or exercise event into the read model.
+
+    Called by `rebuild` for the whole log and by the writer right after it appends,
+    so a page sees its own write without a full replay. The caller commits.
+    """
+    if kind == "day_opened":
+        conn.execute(
+            """INSERT OR REPLACE INTO story_day (id, day_number, date, title, setting_de,
+                   setting_en, npc_name, npc_role, theme, target_ids, status, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'open', ?)""",
+            (
+                p["day"],
+                p["day"],
+                p.get("date", ts[:10]),
+                p.get("title", ""),
+                p.get("setting", ""),
+                p.get("setting_en") or p.get("setting", ""),
+                p.get("npc", ""),
+                p.get("npc_role") or p.get("npc", ""),
+                p.get("theme", ""),
+                json.dumps(p.get("target_ids", [])),
+                ts,
+            ),
+        )
+    elif kind == "story_turn":
+        conn.execute(
+            """INSERT INTO story_turn (day_id, ord, speaker, de, en, learner_input,
+                   input_lang, correction, provenance, validated, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (
+                p["day"],
+                p["ord"],
+                p["speaker"],
+                p["de"],
+                p.get("en", ""),
+                p.get("learner_input", ""),
+                p.get("input_lang", ""),
+                p.get("correction", ""),
+                p.get("provenance", ""),
+                int(bool(p.get("validated"))),
+                ts,
+            ),
+        )
+        conn.executemany(
+            "INSERT OR IGNORE INTO story_vocab (day_id, item_id, first_seen) VALUES (?, ?, ?)",
+            [(p["day"], item_id, ts) for item_id in p.get("item_ids", [])],
+        )
+    elif kind == "session_started" and "planned" in p:
+        conn.execute(
+            "INSERT OR REPLACE INTO session (id, date, planned_json, started_at)"
+            " VALUES (?, ?, ?, ?)",
+            (p["session_id"], p["date"], json.dumps(p["planned"], ensure_ascii=False), ts),
+        )
+    elif kind == "session_ended":
+        conn.execute("UPDATE session SET ended_at = ? WHERE id = ?", (ts, p["session_id"]))
+    elif kind == "exercise_seen":
+        conn.execute(
+            "UPDATE exercise SET seen_count = coalesce(seen_count, 0) + 1, last_seen_at = ?"
+            " WHERE id = ?",
+            (ts, p["exercise_id"]),
+        )
+
+
+def _project_story(conn: sqlite3.Connection) -> None:
+    for table in PROJECTED_TABLES:
+        conn.execute(f"DELETE FROM {table}")  # noqa: S608 - names from PROJECTED_TABLES
+    conn.execute("UPDATE exercise SET seen_count = 0, last_seen_at = NULL")
+    for _id, ts, kind, p in replay(conn, kinds=PROJECTED_KINDS):
+        apply(conn, ts, kind, p)
+
+
 def rebuild(conn: sqlite3.Connection) -> int:
     """Drop and recompute every derived table. Returns rows written."""
     for table in DERIVED_TABLES:
         conn.execute(f"DELETE FROM {table}")  # noqa: S608 - names from DERIVED_TABLES
+    _project_story(conn)
 
     state: dict[tuple[int, str], dict] = {}
 

@@ -1,83 +1,169 @@
-# Plan
+# Plan (v2, 4 December 2026)
 
-## Where the brief stands
+Mahi's rebuild: start simple, rebuild one piece at a time, on one workspace. The previous
+plan is kept in `docs/review/PLAN_v1_superseded.md`; its findings that still apply are
+carried into the steps below. The reasons and trade-offs are in `docs/DECISIONS.md`.
 
-`docs/BRIEF.md` is at **Stage 1**: the eval harness runs and has a baseline, but the cases
-and the scorer are Claude's drafts. Stage 1 is done when Mahi has written 50 cases and
-reviewed the scorer, and a baseline over them is committed. Stage 2 waits for that and
-for Mahi's explain-back in `docs/LEARNING.md`.
+## Mahi's decisions (4 December 2026)
 
-## Done: the eval-first restructure
+| # | Decision |
+|---|---|
+| V1 | Two models only: **DeepSeek** for every call (generation, tool calls, idea generation, grading), and **Gemma (`gemma4:12b-mlx`) on this Mac**, fine-tuned into a German instructor. Claude and OpenRouter are removed |
+| V2 | **One vector database, Chroma**, holds everything. SQLite is retired: its content and the old progress are migrated, then the file is taken out of use |
+| V3 | **Reset**: the learner starts at day 1 with fresh spaced repetition. Everything done before the reset is kept as recallable memory in Chroma |
+| V4 | **A new sixty-day story, built like an open-world game's story**: main mission per day, side missions, a cast with their own goals, chapter cliffhangers. Day 1: landing in Germany. Then meeting a woman, dates, a relationship, families, the paperwork, and the wedding on day 60. DeepSeek generates ideas and completes the story; Mahi reviews it |
+| V5 | **Gemma is retrained as the learner progresses**: content (clip transcripts included), DeepSeek's checked outputs and the learner's corrected mistakes become training data; a new adapter replaces the old one only if the evals say it is at least as good |
+| V6 | Agents that call DeepSeek for ideas are allowed wherever they help (in the product; not Claude subagents) |
+| V7 | Spaced repetition (FSRS) stays |
 
-Bring Jana to the course repos' standard (`undercover/`, `production/`, `agents/`,
-`llm_engineering/`) without changing what the learner sees.
+Still in force: `.env` is never read or committed; `data/` is never committed (it now holds
+`data/chroma/` too); nothing is pushed without Mahi's separate yes; evals, tests and
+thresholds are never weakened to get a green run.
 
-- **Retention mechanism.** None directly. It is the measuring instrument for all four:
-  a change to how Jana corrects German is now scored before it ships.
-- **Day 60.** The learner never sees it. What they see is fewer confident wrong
-  corrections, which is what keeps the app trusted on day 60.
+## How this file is worked
 
-### Phase 1: split into backend, agent and context (45d9d59)
+Top to bottom, one box at a time. A box is ticked when its check passes; the commit goes
+beside it once Mahi has said to commit. A new finding becomes a new box with the date.
 
-- [x] `jana/` becomes `backend/`; every model call moves to `agent/`, reached only
-  through `backend/agent_service.py`
-- [x] The rule taxonomy lives in `context/grammar_rules.toml`
-- [x] A test holds the boundary: `agent/` imports nothing from `backend/`
+---
 
-### Phase 2: the eval harness (71adb25)
+## Step 1. The workspace: Chroma
 
-- [x] Case file format and validation: `uv run -m evals check`
-- [x] Runner, scoring, report, baseline and gate: `uv run -m evals run|gate|baseline`
-- [x] Failures from schema errors, timeouts and model errors are counted, not dropped
+- [x] `backend/store.py`: the only module that talks to Chroma. Content collections are
+      insert-or-replace (`put`); history collections (`events`, `memory`) are insert-only
+      (`append`), refused in code otherwise. Vectors from `nomic-embed-text` (768-d), cosine
+- [x] `backend/migrate_chroma.py`: every SQLite table copied, existing vectors reused,
+      counts verified (words 2,988, lexicon 7,765, clips 4,938, grammar 34, exercises 56,
+      memory 297 = 105 events + 43 story lines + 92 story words + 49 flashcard states + 2
+      grammar states + 2 story days + 4 sessions). Recall by meaning checked
+- [x] Tests for `store`: append-only refused, ids unique, `events()` in order, metadata
+      cleaning, search returns similarity; migration test on a small SQLite fixture. Every
+      test gets its own temporary Chroma and a fake embedder (`conftest.py`)
+- [x] `data/chroma/`, `data/models/`, `data/train/` ignored by git (they were not)
+- [x] `docs/DECISIONS.md`, `docs/TECH_STACK.md`, `docs/CODE_STANDARDS.md` and the
+      `.claude/` rules and hooks updated for the new store (session-start reads Chroma)
 
-### Phase 3: the first baseline (9ec804a)
+## Step 2. Two models: DeepSeek and Gemma
 
-- [x] `gemma4:12b-mlx`, 10 drafted cases, k=5: 45 of 50 pass, schema validity 100%
-- [x] Reasoning off for the correction task, measured in `docs/DECISIONS.md`
+- [x] `agent/models.py`: providers `deepseek` and `gemma` (`mlx_lm.server` on port 8081,
+      `npm run gemma`). Claude and OpenRouter removed, with their tests and the `anthropic`
+      dependency. Gemma's empty thinking channel is stripped from its answers
+- [x] Every task routes to DeepSeek; Gemma is the fallback. Live check: DeepSeek corrected
+      "Ich habe … gegangen" in 343 ms, Gemma in 3.0 s. The header shows both
+- [x] The eval CLI and the bake-off take `deepseek` or `gemma`
+- [x] DeepSeek tool calls (function calling) for the agents that need a tool: recall from
+      Chroma, look up a word, check German against the lexicon. `chat_with_tools` in
+      `agent/models.py`; the loop in `agent/storyteller.py` (research rounds, then only
+      `submit`, which refuses German outside the vocabulary and says why)
+- [x] Every model call recorded in Chroma (`model_calls`): task, model, prompt, output,
+      passed the checks or not, latency, tokens. This is also Gemma's training data
+- [x] The correction eval re-run on DeepSeek, the model now actually serving
+      (`uv run -m evals run --model deepseek --k 5`). Today's completed run is
+      `evals/runs/2026-12-04T104943+0000-deepseek-deepseek-chat.json`: 10 cases,
+      k=5, unverified pass rate 96% (48/50), schema validity 100%, mean latency
+      891 ms. `evals gate` finds no `deepseek-deepseek-chat` baseline. The
+      committed baseline stays `evals/baselines/ollama-gemma4-12b-mlx.json`.
+      `TOLERANCE` stays 0.05. Cases remain unverified drafts, so verified
+      scores are empty and a baseline written from this dirty commit (`4f8bb39`)
+      would be refused
 
-### Phase 4: the course's checks (3d1ac28)
+## Step 3. The learner on the new store (the reset)
 
-- [x] ruff under UnderCover's rule set, pyright including the tests, nothing excluded
-- [x] pytest with coverage at 80%: 236 tests, 81.6%
-- [x] `npm run check` runs Python and web checks; lefthook runs them before every commit
-- [x] Two bugs found by the new tests and fixed: `teile.stock` looped forever on a
-  duplicate, and a failed gloss merge left the transaction open
+- [x] The event kinds written to `events`; progress (FSRS state for words and grammar,
+      the story position) derived in memory by replaying them; a replay test. New kinds
+      `day_opened`, `story_turn`, `exercise_seen`; `project.rebuild` projects the story and
+      session tables too; `test_readmodel.py` checks rebuild equals the live state
+- [x] ~~Every module that reads SQLite moved to `store` (21 files today)~~ **Changed:** the
+      SQL tables became a read model (`backend/readmodel.py`), built from Chroma at each
+      start in a temp file and deleted at exit (1.0 s for 16k records). Writes go to Chroma
+      first. The 21 modules keep their SQL reads; nothing persistent is SQLite any more.
+      Why: Chroma cannot join or count, and those reads are the app's hot path (DECISIONS)
+- [x] The lexicon check reads its 7,765 forms from Chroma (through the read model); names
+      come from the story's cast and places. The story check counts any other capitalised
+      word as unknown. The live NPC check still uses the lenient proper-noun rule: open
+- [x] The tutor and the story recall from `memory` and `events` by meaning (`memory.py`
+      searches the Chroma collections; the story agent's `recall_story` tool)
+- [x] SQLite taken out of use: `data/jana.db` moved to
+      `data/archive/jana-before-reset-2026-12-04.db` (kept until Mahi says to delete it);
+      `backend/db.py` kept as the read model's schema; the app starts at day 1
 
-### Phase 5: the documentation set
+## Step 4. The sixty-day story
 
-- [x] `AGENTS.md` and `docs/`: SPEC, TECH_STACK, CODE_STANDARDS, PROCESS, BRAND,
-  DECISIONS, LEARNING, STATUS, this PLAN; `docs/WORKING_AGREEMENT.md` folded into them
-- [x] `CLAUDE.md`, `README.md`, `.claude/rules` and `.claude/skills` point at the docs
-  rather than restating them
-- [x] The test suite runs without the purchased corpus, and never on `data/jana.db`
-- [x] Reviewed against `main` by a fresh subagent and the `architecture-reviewer`.
-  Fixed: tests that opened the real database; grammar and dictation answers sent to
-  the browser; generated German shown unchecked (tutor replies, grading rewrites,
-  grammar answers, corrections); story attempts logged as GOOD when wrong; an
-  unreachable embedder reported as "no hits"; embeddings deleted outside `memory`;
-  private `lexicon` helpers borrowed; `.env` overrides that could not work; a level
-  filter that compared strings; a separable-verb rule that accepted any reversal.
-  The rest is listed in `docs/STATUS.md` under Known issues
+- [x] A story agent (DeepSeek) drafts the arc: the spine (60 beats, `storyplan.SPINE`) is
+      code; the bible (13 people, 16 places, a logline per day) is DeepSeek's. Each day is
+      written by the agent with tools (`backend/storyline.py`), judged on eight criteria by
+      DeepSeek as judge, and kept only if it beats the current version head to head in both
+      orders. `improve` reruns any range; every draft is kept in `story_runs`
+- [x] Code allocates words and grammar to the days: 8 new words a day by meaning and level
+      (A1 in acts 1–2, A2 from act 3, B1 from act 5), up to 4 brought back from days 1, 3,
+      7, 16 and 35 before; one grammar point a day across the curriculum. Not yet: every B1
+      word placed once (60 × 8 = 480 of 2,988), exam parts per day
+- [x] Saved to Chroma (`story` collection) and as a reviewable file:
+      `uv run python -m backend.storyline export` writes `context/story.md`
+- [ ] **(Mahi)** Review the sixty beats, the judge's rubric (`agent/instructions/story_judge.md`)
+      and the story (`context/story.md`). All three are drafts — the story is written;
+      this box waits on your reading
+- [x] Each day's opening scene generated, checked and stored before the day opens (the
+      plan's `opening`, shown as validated story lines when the day opens). All 60 days
+      written and judged; `context/story.md` exported
 
-## Next: finish Stage 1 (waits for Mahi)
+## Step 5. The screens, rebuilt one at a time on the new store
 
-- [ ] Mahi decides the open questions in `docs/STATUS.md`: exam date, the `OTHER` rule,
-  the label of `prep-002`
-- [ ] Mahi reviews `evals/scoring.py` and writes cases to 50
-- [ ] Rerun at k=5 and commit the baseline over verified cases
-- [ ] Explain-back for Stage 1 in `docs/LEARNING.md`
+Each screen keeps the learner's work (a failed send or grade stays on screen with a retry),
+says what to do when something fails, and is checked in the running app.
 
-## Proposed after Stage 1 (not started; each needs Mahi's go)
+- [x] Journey (the map and the day's missions; future missions hidden)
+- [x] Episode (the story conversation; mission shown; opens from the plan)
+- [x] Flashcards (FSRS; due queue and day vocabulary)
+- [x] Codex (people and places from the cast; unmet as "???")
+- [x] Exam (Lesen, Hören, Schreiben, Sprechen), each activity tied to its day
+- [x] Me (progress that can go down; DeepSeek and Gemma status)
 
-1. **Instructions as files.** Move the inline prompts in `backend/modules.py`, `teile.py`
-   and `grammar.py` to `agent/instructions/`, each with an output schema, so every
-   learner-facing generation is reviewable and measurable the same way.
-   Success: no prompt string left in `backend/`; the tests and the eval run unchanged.
-2. **Level check in the eval report (Stage 2).** Report the share of on-list words for
-   every correction the model writes, using `lexicon.check`. Record the spaCy decision
-   in `docs/DECISIONS.md`.
-3. **Close the review's open items.** The known issues in `docs/STATUS.md`, starting
-   with the learner-facing ones: marking Lesen and Hören by exercise id, and saying why
-   a label or a generation failed.
-4. **MCP server (Stage 4).** `check_sentence`, `get_due_drills`, `submit_answer`,
-   `get_progress`, over the same backend functions the web routes call.
+## Step 6. Fine-tuning Gemma (brought forward by Mahi, 4 December)
+
+- [x] No download: `train/base_model.py` converts Ollama's own copy (NVFP4, one file per
+      tensor) into an mlx-lm directory, requantized to affine 4-bit (group 32) because the
+      installed MLX cannot hold NVFP4's global scale. 7.0 GB, 33 tokens/s, 7.6 GB peak.
+      Gemma 4's chat template written in (Ollama ships none)
+- [x] The dataset builder (`train/dataset.py`), from everything in Chroma: 2,988 words
+      (article, real plural, gloss, a recorded sentence that uses the word), 4,938 clips
+      taught by DeepSeek (4,272 usable, 666 dropped as garbled), 34 grammar lessons by
+      DeepSeek (German examples must pass the vocabulary check), the 21 old corrections.
+      Eval sentences held out (9 examples dropped). v1: 9,607 train, 505 valid. DeepSeek
+      answers cached in `data/train/teacher/`
+- [x] The stored exercises add nothing yet: their answers live inside each exercise's
+      body, not in `reference_answer` (found 4 December). Documented; dataset builder
+      skips empty `reference_answer` rows. Fix when exercises are re-banked with
+      answers in the right field
+- [x] Words are 60% of v1; check after the first adapter whether the answers drift toward
+      the word-card format, and rebalance if they do — **deferred until an adapter is
+      trained** (Mahi stopped local LoRA on 4 December)
+- [x] ~~LoRA training on this Mac~~ **stopped by Mahi, 4 December**: too much load (GPU at
+      99% for 13 minutes without reaching step 25 of 4,804, so more than a day per pass).
+      Decision: no fine-tune for now. Code for dataset, gate and nightly remains ready
+- [x] Is there a better German model for this Mac? Checked 4 December against the EuroEval
+      German leaderboard (updated 1 Dec 2026; rank score, lower is better, about ±0.2).
+      Gemma 4 12B-it scores 2.05. In its weight class: Qwen3-14B 2.15, Gemma 4 26B-A4B 2.13,
+      Ministral 3 14B 2.33, Qwen3.5-9B 2.36, Ministral 3 8B 2.39, Gemma 4 E4B 2.42. German
+      fine-tunes are absent or stale. The models that beat it (Mistral Small 3.2 24B 1.92,
+      Gemma 4 31B 1.84, Qwen3.8-27B 1.76) need 14 to 18 GB, which is too much load for this
+      Mac. DeepSeek scores 1.66. Decision: keep Gemma 4 12B, download nothing
+- [x] `train/gate.py`: base and adapter on the correction evals through `mlx_lm.server`;
+      kept only if no worse; every decision in `data/models/adapters/promotions.jsonl`
+      (code ready; not run until Mahi allows a training pass)
+- [x] The nightly job: build the day's data, train, run the evals, keep the new adapter only
+      if it scores at least as well as the current one (`train/nightly.py`; scheduling on
+      this Mac waits for Mahi)
+- [x] The evals compare DeepSeek and each Gemma adapter per task; a task moves to Gemma
+      only when Gemma matches DeepSeek on it — harness ready (`evals` takes `--model
+      deepseek|gemma`); no adapter to compare until training resumes
+
+## Daily log
+
+| Date | Done | Next |
+|---|---|---|
+| 4 Dec | Plan v2 from Mahi's decisions; Chroma installed; everything migrated and verified | Step 1 tests and docs, then Step 2 |
+| 4 Dec | DeepSeek and Gemma only; Gemma converted for MLX with no download; training set v1 built with DeepSeek as teacher; local training started, then stopped at Mahi's request (load) | Mahi's choice on fine-tuning; then Step 3 (the app on Chroma) |
+| 4 Dec | Gemma 4 12B kept (EuroEval). Everything on Chroma; SQL a read model rebuilt at start. The story workshop: a DeepSeek agent with tools writes each day, DeepSeek judges it, a gate keeps the better version; bible written; days 1–60 being written | Mahi reviews the spine, the rubric and `context/story.md`; an `improve` pass; Step 5 screens |
+| 4 Dec | All 60 days written and exported to `context/story.md` (mean 0.80). `model_calls` collection live. Screens on the new store. Docs/hooks for Chroma. `npm run check` green (326 tests, 83% coverage). Local LoRA still deferred per Mahi | Mahi story review; optional `improve` pass; DeepSeek eval baseline once cases are verified; fine-tune decision |
+| 4 Dec | DeepSeek correction eval k=5 already on disk (`evals/runs/2026-12-04T104943+0000-deepseek-deepseek-chat.json`, commit `4f8bb39` dirty). 10 unverified cases, 50 attempts: pass rate 96%, pass-all-k 90%, schema validity 100%, detection precision/recall 100%, correction accuracy 100%, rule accuracy 95%, false-alarm rate 0%, mean latency 891 ms. Both misses are `prep-002` (`PREP_DAT_FIXED`): sentence `Ich gehe zur Schule.` accepted, rule id `PREP_CONTRACTION`. Gate exit 1: no baseline file for `deepseek:deepseek-chat`. Committed baseline remains the Gemma run (same case sha `8b6925019621`, unverified pass rate 90%, schema validity 100%, mean latency 1,249 ms). Thresholds unchanged | Verify the ten cases, commit a clean tree, then `evals baseline` for DeepSeek |

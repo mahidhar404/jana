@@ -16,6 +16,12 @@ data/raw/*
 !data/raw/.gitkeep
 data/clips/
 data/work/
+# The Chroma workspace, the converted model and its adapters, the training data
+# (derived from purchased course material): this machine only.
+data/chroma/
+data/models/
+data/train/
+data/story_build*.log
 
 # Build output. `npm run build` in web/ regenerates it.
 backend/static/app/

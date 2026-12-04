@@ -32,9 +32,7 @@ def invoke(monkeypatch: pytest.MonkeyPatch, *argv: str) -> int:
 def run_once(workspace: Path, monkeypatch: pytest.MonkeyPatch, replies: list) -> Path:
     stub = StubModel(replies, name="stub:model")
     monkeypatch.setattr(cli.models, "client_for", lambda provider, name: stub)
-    assert (
-        invoke(monkeypatch, "run", "--model", "ollama", "--k", "1", "--cases", "cases.jsonl") == 0
-    )
+    assert invoke(monkeypatch, "run", "--model", "gemma", "--k", "1", "--cases", "cases.jsonl") == 0
     (written,) = (workspace / "runs").glob("*.json")
     return written
 
@@ -73,7 +71,7 @@ def test_only_filters_cases_by_id_prefix(workspace: Path, monkeypatch) -> None:
     stub = StubModel([right_fix()])
     monkeypatch.setattr(cli.models, "client_for", lambda provider, name: stub)
     invoke(
-        monkeypatch, "run", "--model", "ollama", "--k", "1", "--cases", "cases.jsonl", "--only", "e"
+        monkeypatch, "run", "--model", "gemma", "--k", "1", "--cases", "cases.jsonl", "--only", "e"
     )
     assert len(stub.calls) == 1
 

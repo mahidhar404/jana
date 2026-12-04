@@ -45,11 +45,15 @@ export interface AppState {
   stats: Stats;
 }
 
+/** The two models: DeepSeek serves every call; Gemma (on this Mac) is the fallback. */
+export interface ModelHealth {
+  up: boolean;
+  model: string;
+}
+
 export interface Health {
-  ollama: boolean;
-  local_model: string;
-  remote: boolean;
-  remote_model: string;
+  deepseek: ModelHealth;
+  gemma: ModelHealth;
 }
 
 // --------------------------------------------------------------------- story
@@ -78,6 +82,12 @@ export interface Story {
   turns_used: number;
   turns_target: number;
   complete: boolean;
+  /** From the story plan; empty before the day has been written. */
+  title_en: string;
+  mission: string;
+  side_missions: { title_en: string; task_en: string }[];
+  /** How the day ends. Sent only once the day is complete. */
+  cliffhanger: string;
 }
 
 export interface SpeakResult {
@@ -267,6 +277,13 @@ export interface TeilEnvelope<T> {
 export interface JourneyDay {
   day: number;
   title: string;
+  title_en: string;
+  /** Today's mission; empty for a locked day, so the future is not spoiled. */
+  mission: string;
+  /** What happened; only for a finished day. */
+  summary: string;
+  /** Whether the story workshop has written this day yet. */
+  written: boolean;
   setting: string;
   npc: string;
   theme: string;
@@ -326,14 +343,19 @@ export interface CodexWord extends Word {
 }
 
 export interface CodexPerson {
+  id: string;
   name: string;
   role: string;
+  /** Who they are; empty until they are met. */
+  about: string;
   first_day: number;
   unlocked: boolean;
 }
 
 export interface CodexPlace {
+  id: string;
   name: string;
+  about: string;
   first_day: number;
   unlocked: boolean;
 }

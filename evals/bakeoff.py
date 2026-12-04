@@ -11,8 +11,8 @@ on every generation in production — so this script is not a separate eval, it 
 the production check pointed at a fixed prompt set.
 
 Usage:
-    uv run -m evals.bakeoff --provider ollama --models gemma4:12b-mlx,mistral-nemo
-    uv run -m evals.bakeoff --provider anthropic
+    uv run -m evals.bakeoff --provider gemma
+    uv run -m evals.bakeoff --provider deepseek
 """
 
 from __future__ import annotations
@@ -93,9 +93,7 @@ def main() -> None:
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
     )
-    ap.add_argument(
-        "--provider", required=True, choices=["ollama", "anthropic", "deepseek", "openrouter"]
-    )
+    ap.add_argument("--provider", required=True, choices=["deepseek", "gemma"])
     ap.add_argument("--models", default="", help="comma-separated; default the provider's")
     ap.add_argument("--repeats", type=int, default=1)
     args = ap.parse_args()

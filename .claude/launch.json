@@ -4,8 +4,31 @@
     {
       "name": "jana",
       "runtimeExecutable": "uv",
-      "runtimeArgs": ["run", "uvicorn", "backend.web:app", "--host", "127.0.0.1", "--port", "8420"],
+      "runtimeArgs": [
+        "run",
+        "uvicorn",
+        "backend.web:app",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8420"
+      ],
       "port": 8420
+    },
+    {
+      "name": "gemma",
+      "runtimeExecutable": "uv",
+      "runtimeArgs": [
+        "run",
+        "mlx_lm.server",
+        "--model",
+        "data/models/gemma4-12b-base",
+        "--host",
+        "127.0.0.1",
+        "--port",
+        "8081"
+      ],
+      "port": 8081
     }
   ]
 }

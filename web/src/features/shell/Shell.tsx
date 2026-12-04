@@ -61,11 +61,11 @@ export function Shell({ children }: { children: React.ReactNode }) {
           </button>
           {health ? (
             <span>
-              <span className={`dot ${health.ollama ? "dot--on" : "dot--off"}`} />
-              {copy.status.local}
-              <span style={{ marginLeft: 12 }} />
-              <span className={`dot ${health.remote ? "dot--on" : "dot--off"}`} />
+              <span className={`dot ${health.deepseek.up ? "dot--on" : "dot--off"}`} />
               {copy.status.remote}
+              <span style={{ marginLeft: 12 }} />
+              <span className={`dot ${health.gemma.up ? "dot--on" : "dot--off"}`} />
+              {copy.status.local}
             </span>
           ) : null}
           {stats ? <span>{copy.status.due(stats.due)}</span> : null}

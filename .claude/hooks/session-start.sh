@@ -6,22 +6,20 @@ set -uo pipefail
 root="${CLAUDE_PROJECT_DIR:-$(pwd)}"
 cd "$root" 2>/dev/null || exit 0
 
-db="data/jana.db"
 echo "## Jana — live state at session start"
 echo
 
-if [ -f "$db" ] && command -v sqlite3 >/dev/null 2>&1; then
-  sqlite3 "$db" <<'SQL' 2>/dev/null | sed 's/|/: /'
-SELECT 'events', count(*) FROM event;
-SELECT 'items', count(*) FROM item;
-SELECT 'exercises banked', count(*) FROM exercise;
-SELECT 'clips', count(*) FROM clip;
-SELECT 'embeddings', count(*) FROM embedding;
-SQL
-  last=$(sqlite3 "$db" "SELECT max(created_at) FROM event" 2>/dev/null)
-  [ -n "$last" ] && echo "last event: $last"
+if [ -d data/chroma ] && [ -f data/chroma/chroma.sqlite3 ]; then
+  uv run python - <<'PY' 2>/dev/null || echo "chroma: present (counts unavailable)"
+from backend import store
+for name, n in store.counts().items():
+    print(f"{name}: {n}")
+PY
+elif [ -f data/archive/jana-before-reset-2026-12-04.db ]; then
+  echo "chroma absent — archived SQLite is in data/archive/"
+  echo "rebuild: uv run python -m backend.migrate_chroma"
 else
-  echo "database absent — run: uv run python -m backend.ingest"
+  echo "workspace absent — run: uv run python -m backend.ingest"
 fi
 
 echo

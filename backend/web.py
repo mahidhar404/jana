@@ -53,6 +53,8 @@ from backend import (
     memory,
     modules,
     story,
+    storyline,
+    storyplan,
     teile,
     tutor,
     wordlookup,
@@ -429,7 +431,13 @@ def explain_sentence(conn: Db, payload: ExplainRequest) -> dict[str, Any]:
 def story_today(conn: Db, day: int | None = None) -> dict[str, Any]:
     """Today's episode, opened with its first line if it is new."""
     episode = story.open_day(conn, day)
+    plan = storyplan.day_plan(episode.day_number) or {}
     return {
+        "mission": plan.get("main_mission_en", ""),
+        "side_missions": plan.get("side_missions", []),
+        "title_en": plan.get("title_en", ""),
+        # The ending is the reward for finishing the day; not shown before.
+        "cliffhanger": plan.get("cliffhanger_en", "") if episode.complete else "",
         "day_number": episode.day_number,
         "title": episode.title,
         "setting": episode.setting_de,
@@ -473,6 +481,12 @@ def journey_day(conn: Db, day: int) -> dict[str, Any]:
         return journey.day_detail(conn, day)
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
+
+
+@app.get("/api/storyline")
+def storyline_report() -> dict[str, Any]:
+    """How far the story is written and how well it scores (see backend/storyline.py)."""
+    return storyline.report()
 
 
 @app.get("/api/codex")

@@ -9,8 +9,9 @@ from pathlib import Path
 
 import pytest
 
-from backend import journey, story
+from backend import journey, story, storyplan
 from backend.db import connect, init_db
+from backend.tests import story_fixtures
 
 
 def _db() -> sqlite3.Connection:
@@ -47,7 +48,7 @@ class TestJourneyMap(unittest.TestCase):
     def test_fresh_learner_is_on_day_one_and_the_rest_are_locked(self) -> None:
         built = journey.build(_db())
         assert built["today"] == 1
-        assert built["total_days"] == len(story.ARC)
+        assert built["total_days"] == storyplan.DAYS
         assert built["days"][0]["state"] == "today"
         assert all(d["state"] == "locked" for d in built["days"][1:])
 
@@ -77,7 +78,7 @@ class TestJourneyMap(unittest.TestCase):
         covered = []
         for act in journey.ACTS:
             covered.extend(range(act["from_day"], act["to_day"] + 1))
-        assert covered == list(range(1, len(story.ARC) + 1))
+        assert covered == list(range(1, storyplan.DAYS + 1))
 
     def test_locked_day_has_no_activities(self) -> None:
         detail = journey.day_detail(_db(), 4)
@@ -107,12 +108,53 @@ class TestJourneyMap(unittest.TestCase):
             journey.day_detail(_db(), 999)
 
     def test_codex_people_are_locked_until_their_day(self) -> None:
+        story_fixtures.write_bible()
         book = journey.codex(_db())
-        assert len(book["people"]) > 10
-        assert book["people"][0]["unlocked"]  # day 1 is today
+        assert [p["id"] for p in book["people"]] == ["herr_krause", "lena", "tom"]
+        assert book["places"][0]["unlocked"]  # the airport, day 1, is today
         later = [p for p in book["people"] if p["first_day"] > 1]
         assert later
         assert not any(p["unlocked"] for p in later)
+        # A locked person is a name and a role: what they are like is a spoiler.
+        assert all(p["about"] == "" for p in later)
+
+    def test_someone_written_into_today_is_unlocked_before_the_bibles_day(self) -> None:
+        # The bible puts Lena on day 3; the day writer brought her into day 1.
+        story_fixtures.write_bible()
+        story_fixtures.write_day(1)
+        book = journey.codex(_db())
+        lena = next(p for p in book["people"] if p["id"] == "lena")
+        assert lena["first_day"] == 1
+        assert lena["unlocked"]
+        assert lena["about"]
+        market = next(p for p in book["places"] if p["id"] == "markt")
+        assert market["unlocked"]
+        tom = next(p for p in book["people"] if p["id"] == "tom")
+        assert not tom["unlocked"]
+
+    def test_codex_is_empty_before_the_story_is_written(self) -> None:
+        book = journey.codex(_db())
+        assert book["people"] == []
+        assert book["places"] == []
+
+    def test_the_map_shows_todays_mission_and_hides_the_future(self) -> None:
+        story_fixtures.write_bible()
+        story_fixtures.write_day(1, main_mission_en="Get through passport control.")
+        story_fixtures.write_day(2, main_mission_en="Find the flat.")
+        days = journey.build(_db())["days"]
+        assert days[0]["mission"] == "Get through passport control."
+        assert days[0]["written"]
+        assert days[1]["title"] == "Der Supermarkt"
+        assert days[1]["mission"] == ""  # locked
+        assert not days[2]["written"]
+
+    def test_an_unplayed_day_counts_the_words_its_plan_gave_it(self) -> None:
+        story_fixtures.write_bible()
+        targets = [{"item_id": i, "lemma": f"w{i}", "gloss": "g"} for i in range(1, 9)]
+        story_fixtures.write_day(1, _targets=targets)
+        detail = journey.day_detail(_db(), 1)
+        vocab = next(a for a in detail["activities"] if a["kind"] == "vocabulary")
+        assert vocab["count"] == 8
 
     def test_journey_writes_nothing(self) -> None:
         """A view. Opening the map must not create a story_day."""

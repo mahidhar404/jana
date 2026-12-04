@@ -59,7 +59,14 @@ These are not incomplete code — they need your judgement:
    want an adapter: cloud GPU, or leave Gemma untrained. The gate will only keep
    an adapter that matches the base on the correction evals.
 3. **Eval cases.** All ten correction cases are still drafts. Verify them before
-   trusting a baseline. Re-running the baseline on DeepSeek is
+   trusting a baseline. The DeepSeek k=5 run from 4 December 2026 is
+   `evals/runs/2026-12-04T104943+0000-deepseek-deepseek-chat.json` (markdown
+   beside it). Unverified pass rate 96% (48/50), schema validity 100%, mean
+   latency 891 ms. `uv run -m evals gate` on that file exits 1: no baseline
+   for `deepseek:deepseek-chat`. The committed baseline remains
+   `evals/baselines/ollama-gemma4-12b-mlx.json`. This run was dirty
+   (`4f8bb39`), so `evals baseline` would refuse it. `TOLERANCE` in
+   `evals/gate.py` is still 0.05. A later clean run is
    `uv run -m evals run --model deepseek --k 5`.
 4. **Open questions** in `docs/STATUS.md` (exam date, `OTHER` rule, `prep-002`).
 

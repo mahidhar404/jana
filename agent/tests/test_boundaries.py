@@ -39,5 +39,5 @@ def test_the_app_never_imports_the_evals() -> None:
 
 
 def test_only_models_and_embeddings_reach_a_provider_sdk() -> None:
-    sdk_users = {p.name for p, names in imports("agent").items() if names & {"openai", "anthropic"}}
+    sdk_users = {p.name for p, names in imports("agent").items() if names & {"openai"}}
     assert sdk_users == {"models.py", "embeddings.py"}

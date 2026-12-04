@@ -13,9 +13,9 @@ with fixtures.
 
 ## Isolation
 
-- Tests set `JANA_DB` to a temporary path or use `:memory:`. A test that touches the
-  real `data/jana.db` corrupts a real learning history, and that history is not
-  reproducible.
+- Tests set `JANA_DB` and `store.CHROMA_PATH` to temporary paths. A test that touches
+  the real `data/chroma/` (or the archived SQLite) corrupts a real learning history,
+  and that history is not reproducible.
 - Tests never call a model or an embedder. `conftest.py` puts the stub model behind
   `agent_service` and turns the embedder off; a test that needs a model's answer gives
   the stub that answer.

@@ -18,7 +18,7 @@ from backend.db import connect
 
 # Sources that mean a model wrote the item. The learner studies only German a human
 # wrote; a model's German is checked and shown, never made into an item.
-MODEL_SOURCES = ("ollama", "deepseek", "gemma", "claude", "openrouter")
+MODEL_SOURCES = ("deepseek", "gemma", "ollama", "claude", "openrouter")
 # A gloss containing German letters is the model echoing the word, not translating it.
 GERMAN_LETTERS = "*[äöüßÄÖÜ]*"
 SHOWN = 5

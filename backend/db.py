@@ -1,4 +1,9 @@
-"""Schema and connection handling.
+"""The read model's schema and connection handling.
+
+Since 4 December 2026 Chroma (`backend/store.py`) is the only store Jana keeps.
+The tables below are a *read model*: built from Chroma by `readmodel.hydrate` the
+first time a process connects, queried with SQL, and deleted when the process
+exits. Writes go to Chroma first and are mirrored here; see `backend/readmodel.py`.
 
 Two invariants this module exists to protect (D2 in docs/DECISIONS.md):
 
@@ -11,14 +16,20 @@ Two invariants this module exists to protect (D2 in docs/DECISIONS.md):
 
 from __future__ import annotations
 
+import atexit
 import os
 import sqlite3
+import tempfile
+import threading
 from pathlib import Path
 
-# Overridable so tests (and a second profile) never touch the real history.
-DB_PATH = Path(
-    os.environ.get("JANA_DB", Path(__file__).resolve().parent.parent / "data" / "jana.db")
-)
+# The read model of this process. It is rebuilt from Chroma at the first connect
+# and deleted at exit, so it is never a second copy of the truth that could drift.
+# JANA_DB overrides it: tests point it at a temporary file of their own.
+DB_PATH = Path(tempfile.gettempdir()) / f"jana-readmodel-{os.getpid()}.db"
+
+_built: set[Path] = set()
+_build_lock = threading.Lock()
 
 # Exam date. The scheduler becomes deadline-aware at the Phase 2 gate; until
 # then this is recorded but unused.
@@ -263,9 +274,43 @@ CREATE TABLE IF NOT EXISTS mock_exam (
 DERIVED_TABLES = ("item_state", "confusion_edge", "grammar_state")
 
 
+def _remove(path: Path) -> None:
+    for suffix in ("", "-wal", "-shm"):
+        Path(f"{path}{suffix}").unlink(missing_ok=True)
+
+
+def _build(path: Path) -> None:
+    """Create this process's read model from Chroma, once."""
+    from backend import readmodel  # noqa: PLC0415 - readmodel -> store -> ... -> lexicon -> db
+
+    with _build_lock:
+        if path in _built:
+            return
+        if "JANA_DB" not in os.environ:
+            _remove(path)  # a file left by a crashed process with the same id
+            atexit.register(_remove, path)
+        conn = sqlite3.connect(path, check_same_thread=False)
+        conn.row_factory = sqlite3.Row
+        try:
+            init_db(conn)
+            readmodel.hydrate(conn)
+        finally:
+            conn.close()
+        _built.add(path)
+
+
 def connect(path: Path | str | None = None) -> sqlite3.Connection:
-    path = Path(path) if path is not None else Path(os.environ.get("JANA_DB", DB_PATH))
-    path.parent.mkdir(parents=True, exist_ok=True)
+    """A connection to the read model, built from Chroma on first use.
+
+    An explicit `path` opens that file as it is, unbuilt: tests and tools that
+    want an empty schema pass one (`":memory:"` included).
+    """
+    if path is None:
+        path = Path(os.environ.get("JANA_DB", DB_PATH))
+        _build(path)
+    path = Path(path)
+    if str(path) != ":memory:":
+        path.parent.mkdir(parents=True, exist_ok=True)
     # check_same_thread=False is required, not a shortcut.
     #
     # FastAPI runs a sync generator dependency in one threadpool thread and the
@@ -282,6 +327,7 @@ def connect(path: Path | str | None = None) -> sqlite3.Connection:
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
     conn.execute("PRAGMA journal_mode = WAL")
+    conn.execute("PRAGMA busy_timeout = 5000")
     return conn
 
 

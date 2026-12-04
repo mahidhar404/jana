@@ -14,6 +14,7 @@ from typing import Any, Protocol, TypeVar
 
 from pydantic import BaseModel, ValidationError
 
+from agent import trace
 from agent.models import Generation, Messages, ModelClient
 from agent.schemas import json_schema
 
@@ -112,8 +113,26 @@ def ask[T: BaseModel](client: ModelClient, prompt: Prompt, schema: type[T]) -> A
         max_tokens=prompt.max_tokens,
     )
     if not generation.ok:
+        trace.record(
+            trace.Call(
+                schema.__name__,
+                generation,
+                _prompt_text(prompt),
+                passed=False,
+                error=generation.error,
+            )
+        )
         return Answer(None, generation, error=generation.error)
     output, error = parse(generation.text, schema)
+    trace.record(
+        trace.Call(
+            schema.__name__,
+            generation,
+            _prompt_text(prompt),
+            passed=output is not None,
+            error=error,
+        )
+    )
     return Answer(output, generation, error=error)
 
 
@@ -141,6 +160,16 @@ def ask_german[T: BaseModel](
             max_tokens=prompt.max_tokens,
         )
         if not generation.ok:
+            trace.record(
+                trace.Call(
+                    schema.__name__,
+                    generation,
+                    _prompt_text(prompt),
+                    passed=False,
+                    attempts=attempt,
+                    error=generation.error,
+                )
+            )
             return Answer(None, generation, attempt, generation.error, rejected)
         output, error = parse(generation.text, schema)
         if output is None:
@@ -156,6 +185,15 @@ def ask_german[T: BaseModel](
             continue
         report = check(" ".join(pick(output)))
         if report.ok:
+            trace.record(
+                trace.Call(
+                    schema.__name__,
+                    generation,
+                    _prompt_text(prompt),
+                    passed=True,
+                    attempts=attempt,
+                )
+            )
             return Answer(
                 output, generation, attempt, None, rejected, report.coverage, report.new_words
             )
@@ -170,6 +208,17 @@ def ask_german[T: BaseModel](
                 "Rewrite with simple A1-A2 words only.",
             },
         ]
+    if answer.generation.model:
+        trace.record(
+            trace.Call(
+                schema.__name__,
+                answer.generation,
+                _prompt_text(prompt),
+                passed=False,
+                attempts=answer.attempts,
+                error=answer.error,
+            )
+        )
     return answer
 
 
@@ -201,6 +250,11 @@ def german_strings(value: Any, structural: frozenset[str] = STRUCTURAL_KEYS) -> 
     if isinstance(value, str) and len(value.strip()) > LABEL_LENGTH:
         return [value]
     return []
+
+
+def _prompt_text(prompt: Prompt) -> str:
+    user = prompt.user if isinstance(prompt.user, str) else str(prompt.user)
+    return f"{prompt.system}\n\n{user}"
 
 
 def _messages(prompt: Prompt, schema: type[BaseModel]) -> Messages:

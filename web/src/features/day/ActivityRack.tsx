@@ -43,6 +43,10 @@ export function ActivityRack({ detail }: { detail: DayDetail | null }) {
           <GermanText text={`${day.setting} · ${day.npc}`} onWord={setTapped}
                       as="span" inherit />
         </p>
+        {day.mission ? (
+          <p className="rack__mission"><b>{copy.journey.mission}</b> {day.mission}</p>
+        ) : null}
+        {day.summary ? <p className="muted">{day.summary}</p> : null}
       </header>
 
       <motion.div className="rack__row" variants={dealParent(0.07)}

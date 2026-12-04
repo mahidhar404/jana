@@ -5,7 +5,6 @@ from __future__ import annotations
 import os
 from types import SimpleNamespace
 
-import anthropic
 import httpx2
 import openai
 import pytest
@@ -38,20 +37,21 @@ def openai_reply(text: str) -> SimpleNamespace:
     )
 
 
-def test_openai_compatible_sends_the_schema_and_records_usage(monkeypatch) -> None:
-    client = models.OpenAICompatible(models.PROVIDERS["ollama"], "gemma")
+def test_openai_compatible_records_usage_and_drops_gemmas_thought_channel(monkeypatch) -> None:
+    client = models.OpenAICompatible(models.PROVIDERS["gemma"], "default_model")
     sent: dict = {}
 
     def create(**kwargs):
         sent.update(kwargs)
-        return openai_reply('{"de": "Hallo"}')
+        return openai_reply('<|channel>thought\n<channel|>{"de": "Hallo"}')
 
     monkeypatch.setattr(client._client.chat.completions, "create", create)
     result = client.complete([{"role": "user", "content": "x"}], json_schema={"type": "object"})
     assert result.ok
+    assert result.text == '{"de": "Hallo"}'
     assert (result.input_tokens, result.output_tokens) == (12, 3)
-    assert sent["response_format"]["type"] == "json_schema"
-    assert sent["reasoning_effort"] == "none"
+    # mlx_lm.server enforces no schema: JSON mode, and Pydantic checks the shape.
+    assert sent["response_format"] == {"type": "json_object"}
 
 
 def test_a_provider_without_schemas_gets_json_mode(monkeypatch) -> None:
@@ -69,7 +69,7 @@ def test_a_provider_without_schemas_gets_json_mode(monkeypatch) -> None:
 
 
 def test_an_sdk_error_becomes_a_failed_generation(monkeypatch) -> None:
-    client = models.OpenAICompatible(models.PROVIDERS["ollama"], "gemma")
+    client = models.OpenAICompatible(models.PROVIDERS["gemma"], "default_model")
 
     def boom(**kwargs):
         raise openai.APIConnectionError(request=httpx2.Request("POST", "http://x"))
@@ -81,77 +81,22 @@ def test_an_sdk_error_becomes_a_failed_generation(monkeypatch) -> None:
     assert "APIConnectionError" in result.error
 
 
-def request_for_anthropic():
-    return httpx2.Request("POST", "http://x")
-
-
-def anthropic_reply(text: str, stop: str = "end_turn") -> SimpleNamespace:
-    return SimpleNamespace(
-        content=[SimpleNamespace(type="text", text=text)],
-        stop_reason=stop,
-        usage=SimpleNamespace(input_tokens=20, output_tokens=5),
-    )
-
-
-def test_claude_gets_the_system_prompt_apart_and_a_low_effort_format(monkeypatch) -> None:
-    client = models.AnthropicClient("claude-opus-5-5", "key")
-    sent: dict = {}
-    monkeypatch.setattr(
-        client._client.messages,
-        "create",
-        lambda **kw: sent.update(kw) or anthropic_reply('{"a": 1}'),
-    )
-    result = client.complete(
-        [{"role": "system", "content": "be brief"}, {"role": "user", "content": "hi"}],
-        json_schema={"type": "object"},
-    )
-    assert result.ok
-    assert result.provider == "anthropic"
-    assert sent["system"] == "be brief"
-    assert sent["messages"] == [{"role": "user", "content": "hi"}]
-    assert sent["output_config"]["effort"] == "low"
-    assert sent["output_config"]["format"]["type"] == "json_schema"
-    assert "temperature" not in sent
-
-
-@pytest.mark.parametrize(
-    ("stop", "error"), [("refusal", "refusal"), ("max_tokens", "cut off at max_tokens")]
-)
-def test_a_claude_refusal_or_cutoff_is_a_failure(monkeypatch, stop: str, error: str) -> None:
-    client = models.AnthropicClient("claude-opus-5-5", "key")
-    monkeypatch.setattr(client._client.messages, "create", lambda **kw: anthropic_reply("{", stop))
-    assert client.complete([]).error == error
-
-
-def test_a_claude_api_error_is_a_failure(monkeypatch) -> None:
-    client = models.AnthropicClient("claude-opus-5-5", "key")
-
-    def boom(**kwargs):
-        raise anthropic.APIConnectionError(request=request_for_anthropic())
-
-    monkeypatch.setattr(client._client.messages, "create", boom)
-    assert not client.complete([]).ok
-
-
 def test_a_missing_key_is_refused_by_name(monkeypatch) -> None:
-    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
     monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
-    with pytest.raises(RuntimeError, match="ANTHROPIC_API_KEY"):
-        models.client_for("anthropic")
     with pytest.raises(RuntimeError, match="DEEPSEEK_API_KEY"):
         models.client_for("deepseek")
 
 
-def test_authoring_prefers_claude_then_falls_back_to_local(monkeypatch) -> None:
-    for name in ("ANTHROPIC_API_KEY", "OPENROUTER_API_KEY", "DEEPSEEK_API_KEY"):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setenv("ANTHROPIC_API_KEY", "k")
+def test_every_task_tries_deepseek_then_gemma(monkeypatch) -> None:
     monkeypatch.setenv("DEEPSEEK_API_KEY", "k")
-    assert models.configured_remotes() == ["anthropic", "deepseek"]
-    chain = models.authoring_client()
-    assert chain.name.startswith("anthropic:claude-opus-5-5")
-    assert chain.name.endswith("ollama:gemma4:12b-mlx")
-    assert models.local_client().name == "ollama:gemma4:12b-mlx"
+    assert models.configured() == ["deepseek", "gemma"]
+    assert models.default_client().name == "deepseek:deepseek-chat > gemma:default_model"
+
+
+def test_without_a_deepseek_key_gemma_serves_alone(monkeypatch) -> None:
+    monkeypatch.delenv("DEEPSEEK_API_KEY", raising=False)
+    assert models.default_client().name == "gemma:default_model"
+    assert not models.reachable("deepseek")
 
 
 def test_dotenv_fills_only_what_the_shell_has_not_set(tmp_path, monkeypatch) -> None:

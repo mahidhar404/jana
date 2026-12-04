@@ -86,6 +86,8 @@ export function Episode({ day }: { day: number }) {
       complete: theirs.complete ?? prev.complete,
     });
     await play(theirs.turn, story.turns.length);
+    // The day's ending arrives only once it is complete: fetch it, never guess it.
+    if (theirs.complete) setStory(await api.story(day));
     inputRef.current?.focus();
   };
 
@@ -139,13 +141,20 @@ export function Episode({ day }: { day: number }) {
                   onClose={toggleTranscript} onWord={setTapped} />
 
       <div className="composer" onClick={(e) => e.stopPropagation()}>
+        {story.mission ? (
+          <p className="composer__mission">
+            <b>{copy.journey.mission}</b> {story.mission}
+          </p>
+        ) : null}
         <div className="composer__meta">
           <div className="composer__bar"><i style={{ width: `${progress}%` }} /></div>
           <span>{copy.episode.turnOf(story.turns_used, story.turns_target)}</span>
         </div>
         {story.complete ? (
           <div className="composer__row">
-            <p className="composer__hint" style={{ flex: 1 }}>{copy.episode.episodeComplete}</p>
+            <p className="composer__hint" style={{ flex: 1 }}>
+              {story.cliffhanger || copy.episode.episodeComplete}
+            </p>
             <button type="button" className="btn"
                     onClick={() => go({ name: "day", day })}>
               {copy.episode.continueToActivities}

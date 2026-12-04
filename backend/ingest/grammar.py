@@ -36,6 +36,7 @@ import re
 import sqlite3
 from pathlib import Path
 
+from backend import readmodel
 from backend.config import CORPUS_ROOT
 from backend.db import connect, init_db
 
@@ -484,6 +485,9 @@ def main() -> None:
         lesson = point["lesson"]
         where = f"→ {lesson['section'][:46]}" if lesson else "(no corpus lesson)"
         print(f"   {point['level']}  {point['name']:28s} {where}")
+
+    # The read model is thrown away at exit; Chroma is what keeps this work.
+    print("published to Chroma:", readmodel.publish(conn))
 
 
 if __name__ == "__main__":

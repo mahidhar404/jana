@@ -1,5 +1,9 @@
 # Plan: Live Vector Store, Local-vs-DeepSeek Switching, Agentic RAG, and AWS Production Architecture
 
+> **Superseded on 4 December 2026** by `docs/PLAN_REBUILD.md` (reasoning) and `docs/PLAN.md`
+> (checklist). Part 3 of `PLAN_REBUILD.md` checks every citation below; several are wrong.
+> Kept as written for the record.
+
 > **Status:** Proposed plan — no existing code or docs modified. Waiting for Mahi's review and approval before implementation.
 > **Stage alignment (`docs/BRIEF.md`):** Respects Stage 1 ownership (Mahi owns `evals/cases/`, `evals/scoring.py`, and `context/grammar_rules.toml`). Phases below sequence cleanly onto Stage 1 (model baseline), Stage 4 (MCP server), Stage 6/7 (RAG + local-vs-API benchmark), and Stage 8 (production gates & AWS readiness), pausing for Mahi's `docs/LEARNING.md` explain-back between stages.
 

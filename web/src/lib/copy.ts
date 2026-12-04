@@ -19,7 +19,7 @@
 export const copy = {
   app: {
     name: "Jana",
-    tagline: "Hyderabad → Hamburg",
+    tagline: "India → Berlin",
   },
 
   nav: {
@@ -40,6 +40,7 @@ export const copy = {
     resume: "CONTINUE",
     replay: "PLAY AGAIN",
     lockedHint: (n: number) => `Unlocks after day ${n - 1}`,
+    mission: "Today's mission:",
     checkpointHint: "Exam format, real timing",
   },
 
@@ -54,7 +55,7 @@ export const copy = {
     due: (n: number) => `${n} due`,
     vocabulary: "Vocabulary",
     vocabularyBlurb: (n: number, who: string) =>
-      `The ${n} word${n === 1 ? "" : "s"} ${who} used, drilled while they are fresh.`,
+      `The ${n} word${n === 1 ? "" : "s"} of the scene with ${who}, drilled while they are fresh.`,
     dueToday: "Due today",
     dueBlurb: (n: number, risk: number) =>
       `${n} card${n === 1 ? "" : "s"} are due. ${risk} of them you are about to forget.`,
@@ -119,6 +120,7 @@ export const copy = {
     stableFor: (days: number) =>
       days >= 1 ? `${Math.round(days)}d stable` : "Learning",
     neverSeen: "Locked",
+    unwritten: "The story has not been written yet. Run: uv run python -m backend.storyline build",
     new: "New",
     collected: (have: number, total: number) => `${have} of ${total} collected`,
     tapToHear: "Tap to hear",
@@ -195,7 +197,7 @@ export const copy = {
     due: (n: number) => `${n} due`,
     answered: (n: number) => `${n} answered`,
     daysToExam: (n: number) => `${n} days to B1`,
-    local: "Local model",
+    local: "Gemma",
     remote: "DeepSeek",
     offline: "Offline",
     loading: "Loading…",
@@ -220,8 +222,8 @@ export const copy = {
     examDate: "Exam date",
     daysLeft: (n: number) => `${n} day${n === 1 ? "" : "s"} left`,
     models: "Models",
-    local: "Local",
-    remote: "Remote",
+    local: "Gemma (this Mac)",
+    remote: "DeepSeek",
     nothingDue: "Nothing is due. That is allowed.",
   },
 

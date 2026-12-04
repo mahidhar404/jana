@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
+from backend import readmodel
 from backend.db import connect, init_db
 from backend.ingest import html_gloss, wortliste
 
@@ -63,6 +64,9 @@ def main() -> None:
         f"· {summary['with_parts']} with verb conjugations "
         f"· {summary['unteachable']} not yet teachable"
     )
+
+    # The read model is thrown away at exit; Chroma is what keeps this work.
+    print("published to Chroma:", readmodel.publish(conn))
 
 
 if __name__ == "__main__":
