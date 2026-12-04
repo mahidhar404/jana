@@ -127,7 +127,22 @@ def test_the_record_carries_its_metadata_and_every_failure(tmp_path: Path) -> No
     assert record["verified"]["pass_rate"] == 1.0
     assert record["unverified"]["pass_rate"] == 0.0
     assert [f["case"] for f in record["failures"]] == ["c1"]
-    assert "## Failures (1)" in report.markdown(record)
+    assert record["failures"][0]["failed_checks"] == ["schema_valid"]
+    rendered = report.markdown(record)
+    assert "## Failures (1)" in rendered
+    assert "failed schema_valid" in rendered
+
+
+def test_a_rule_miss_names_only_the_rule_check(tmp_path: Path) -> None:
+    path = write_cases(tmp_path, ERROR)
+    cases = case_files.load(path)
+    wrong_rule = {
+        **right_fix(),
+        "errors": [{**right_fix()["errors"][0], "rule_id": "ART_GENDER"}],
+    }
+    record = report.record(path, cases, runner.run(cases, StubModel([wrong_rule]), k=1), "m", 1)
+    assert record["failures"][0]["failed_checks"] == ["rule_right"]
+    assert "failed rule_right" in report.markdown(record)
 
 
 def run_record(tmp_path: Path, replies: list) -> dict:

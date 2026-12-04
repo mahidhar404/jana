@@ -17,7 +17,7 @@ uv sync && npm install
 cp .env.example .env      # optional: a remote model key, for authored German
 npm run dev               # http://127.0.0.1:8420
 npm run check             # lint, types, tests with coverage, web build
-uv run -m evals run --model ollama --k 5
+uv run -m evals run --model gemma --k 5      # or --model deepseek
 ```
 
 ## Read next

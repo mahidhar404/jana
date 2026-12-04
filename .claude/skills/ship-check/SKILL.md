@@ -56,7 +56,7 @@ has repeatedly produced "it doesn't work" for code that was correct.
 ## 5. The evals, if the model's work changed
 
 A change to an instruction, a schema, a model or the correction task runs
-`uv run -m evals run --model ollama --k 5`, then `uv run -m evals gate <run.json>`.
+`uv run -m evals run --model gemma --k 5`, then `uv run -m evals gate <run.json>`.
 Read the report, not just the pass rate.
 
 ## 6. It runs

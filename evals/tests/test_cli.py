@@ -54,6 +54,19 @@ def test_a_run_on_uncommitted_code_cannot_become_the_baseline(
     assert not (workspace / "baselines").exists()
 
 
+def test_a_run_on_a_different_instruction_cannot_become_the_baseline(
+    workspace: Path, monkeypatch, capsys
+) -> None:
+    run = run_once(workspace, monkeypatch, [right_fix(), no_error(CLEAN["input"])])
+    committed(run)
+    record = json.loads(run.read_text())
+    record["meta"]["instruction"]["sha"] = "0" * 12
+    run.write_text(json.dumps(record))
+    assert invoke(monkeypatch, "baseline", str(run)) == 1
+    assert "instruction" in capsys.readouterr().out
+    assert not (workspace / "baselines").exists()
+
+
 def test_check_reports_every_case_file(workspace: Path, monkeypatch, capsys) -> None:
     assert invoke(monkeypatch, "check") == 0
     assert "cases.jsonl: 2 cases, 2 verified" in capsys.readouterr().out
@@ -93,6 +106,15 @@ def test_the_gate_refuses_a_model_with_no_baseline(workspace: Path, monkeypatch,
     run = run_once(workspace, monkeypatch, [right_fix(), no_error(CLEAN["input"])])
     assert invoke(monkeypatch, "gate", str(run)) == 1
     assert "no baseline" in capsys.readouterr().out
+
+
+def test_a_missing_baseline_names_the_committed_files(workspace: Path, monkeypatch, capsys) -> None:
+    run = run_once(workspace, monkeypatch, [right_fix(), no_error(CLEAN["input"])])
+    baselines = workspace / "baselines"
+    baselines.mkdir()
+    (baselines / "ollama-gemma4-12b-mlx.json").write_text("{}")
+    assert invoke(monkeypatch, "gate", str(run)) == 1
+    assert "ollama-gemma4-12b-mlx.json" in capsys.readouterr().out
 
 
 def test_bakeoff_scores_syllabus_conformance() -> None:

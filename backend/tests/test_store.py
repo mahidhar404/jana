@@ -77,3 +77,28 @@ def test_model_calls_are_appended_and_never_replaced() -> None:
     with pytest.raises(AppendOnlyError):
         store.update_metadata("model_calls", call_id, {"passed": False})
     assert store.counts()["model_calls"] == 1
+
+
+def test_a_model_call_keeps_a_long_prompt_and_caps_a_runaway() -> None:
+    prompt = "ä" * 9000
+    output = "ö" * 9000
+    call_id = store.append_model_call(
+        ModelCall(task="StoryVerdict", model="stub", provider="test", prompt=prompt, output=output)
+    )
+    meta = store.collection("model_calls").get(ids=[call_id], include=["metadatas"])["metadatas"]
+    assert meta is not None
+    assert meta[0] is not None
+    assert meta[0]["prompt"] == prompt
+    assert meta[0]["output"] == output
+    huge = "x" * (store.MODEL_CALL_TEXT_LIMIT + 25)
+    capped = store.append_model_call(
+        ModelCall(task="StoryVerdict", model="stub", provider="test", prompt=huge, output=huge)
+    )
+    stored = store.collection("model_calls").get(ids=[capped], include=["metadatas"])["metadatas"]
+    assert stored is not None
+    assert stored[0] is not None
+    kept_prompt, kept_output = stored[0]["prompt"], stored[0]["output"]
+    assert isinstance(kept_prompt, str)
+    assert isinstance(kept_output, str)
+    assert len(kept_prompt) == store.MODEL_CALL_TEXT_LIMIT
+    assert len(kept_output) == store.MODEL_CALL_TEXT_LIMIT
