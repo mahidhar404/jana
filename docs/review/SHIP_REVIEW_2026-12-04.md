@@ -224,3 +224,18 @@ NPC check uses `strict_names`, so a capitalised word outside the cast and the
 places counts as vocabulary. Exam, Me, Shell, and the other screens that
 swallowed a failed fetch now show that failure and a retry. Stub replies stay
 out of `model_calls` on purpose: they are not DeepSeek output.
+
+## As of tip `478f511`
+
+The sections above are the review as it was written, plus the same-day
+follow-ups. Read `docs/HANDOFF.md` for who does what now.
+
+- `ff50ebb` records the keep of `378216d`. The "hold for keep-or-revert" line
+  in the follow-up is closed on the tip. Another `improve` still waits for Mahi.
+- `478f511` shows all sixty days on Codex. People and places unlock when the
+  day is written, including days the learner has not played. Journey still
+  hides future missions.
+- LoRA was not started. The DeepSeek baseline was not promoted.
+- The falsely ticked items in section 5 (workshop `model_calls`, failed
+  send and grade, swallowed loads, lenient live NPC names) were closed by
+  `c3c921e` and `c050afe`. Risks that remain are in the handoff.
