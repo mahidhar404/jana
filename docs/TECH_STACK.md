@@ -8,7 +8,7 @@ for each choice, and what would change it, are in `docs/DECISIONS.md`.
 - **Chroma is the store (plan v2, 4 December 2026).** `store.py` is the one module that
   writes the Chroma workspace in `data/chroma/`. Content collections are
   insert-or-replace: words, lexicon, clips, grammar, exercises and story. History
-  collections are insert-only: events, memory and story_runs. `migrate_chroma.py` copied
+  collections are insert-only: events, memory, story_runs and model_calls. `migrate_chroma.py` copied
   the old SQLite database, which is archived in `data/archive/`.
 - **The read model.** `readmodel.py` builds a SQL copy of Chroma when a process first
   connects (`db.connect()`, in the temp folder, deleted at exit). It replays the event

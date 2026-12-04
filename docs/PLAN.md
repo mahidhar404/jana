@@ -30,8 +30,9 @@ beside it once Mahi has said to commit. A new finding becomes a new box with the
 ## Step 1. The workspace: Chroma
 
 - [x] `backend/store.py`: the only module that talks to Chroma. Content collections are
-      insert-or-replace (`put`); history collections (`events`, `memory`) are insert-only
-      (`append`), refused in code otherwise. Vectors from `nomic-embed-text` (768-d), cosine
+      insert-or-replace (`put`); history collections (`events`, `memory`, `story_runs`,
+      `model_calls`) are insert-only (`append`), refused in code otherwise. Vectors from
+      `nomic-embed-text` (768-d), cosine
 - [x] `backend/migrate_chroma.py`: every SQLite table copied, existing vectors reused,
       counts verified (words 2,988, lexicon 7,765, clips 4,938, grammar 34, exercises 56,
       memory 297 = 105 events + 43 story lines + 92 story words + 49 flashcard states + 2
@@ -55,8 +56,12 @@ beside it once Mahi has said to commit. A new finding becomes a new box with the
       Chroma, look up a word, check German against the lexicon. `chat_with_tools` in
       `agent/models.py`; the loop in `agent/storyteller.py` (research rounds, then only
       `submit`, which refuses German outside the vocabulary and says why)
-- [x] Every model call recorded in Chroma (`model_calls`): task, model, prompt, output,
-      passed the checks or not, latency, tokens. This is also Gemma's training data
+- [x] Model calls that go through `authoring()` are recorded in Chroma (`model_calls`):
+      task, model, prompt, output, passed the checks or not, latency, tokens. The live
+      app, the judge and the comparison use that path. This is also Gemma's training data
+- [ ] The story workshop's `write_day` uses `tool_client()`, which does not install the
+      recorder, so those DeepSeek tool rounds are absent from `model_calls` (found
+      4 December). Judge and compare, which call `authoring()`, are recorded
 - [x] The correction eval re-run on DeepSeek, the model now actually serving
       (`uv run -m evals run --model deepseek --k 5`). Today's completed run is
       `evals/runs/2026-12-04T104943+0000-deepseek-deepseek-chat.json`: 10 cases,
@@ -109,8 +114,9 @@ beside it once Mahi has said to commit. A new finding becomes a new box with the
 
 ## Step 5. The screens, rebuilt one at a time on the new store
 
-Each screen keeps the learner's work (a failed send or grade stays on screen with a retry),
-says what to do when something fails, and is checked in the running app.
+The bar for a screen: the learner's work stays up when a send or grade fails, the screen
+says what to do, and it was checked in the running app. The screens below are on the new
+store. Keeping a failed send or grade on screen is still open.
 
 - [x] Journey (the map and the day's missions; future missions hidden)
 - [x] Episode (the story conversation; mission shown; opens from the plan)
@@ -118,6 +124,10 @@ says what to do when something fails, and is checked in the running app.
 - [x] Codex (people and places from the cast; unmet as "???")
 - [x] Exam (Lesen, Hören, Schreiben, Sprechen), each activity tied to its day
 - [x] Me (progress that can go down; DeepSeek and Gemma status)
+- [ ] A failed episode send keeps the draft (today `Episode.tsx` clears it before
+      `api.speak` returns). A failed flashcard grade stays on that card (today
+      `Flashcards.tsx` swallows the error and advances). Exam, Me and Shell also swallow
+      load errors (found 4 December)
 
 ## Step 6. Fine-tuning Gemma (brought forward by Mahi, 4 December)
 
@@ -167,3 +177,4 @@ says what to do when something fails, and is checked in the running app.
 | 4 Dec | Gemma 4 12B kept (EuroEval). Everything on Chroma; SQL a read model rebuilt at start. The story workshop: a DeepSeek agent with tools writes each day, DeepSeek judges it, a gate keeps the better version; bible written; days 1–60 being written | Mahi reviews the spine, the rubric and `context/story.md`; an `improve` pass; Step 5 screens |
 | 4 Dec | All 60 days written and exported to `context/story.md` (mean 0.80). `model_calls` collection live. Screens on the new store. Docs/hooks for Chroma. `npm run check` green (326 tests, 83% coverage). Local LoRA still deferred per Mahi | Mahi story review; optional `improve` pass; DeepSeek eval baseline once cases are verified; fine-tune decision |
 | 4 Dec | DeepSeek correction eval k=5 already on disk (`evals/runs/2026-12-04T104943+0000-deepseek-deepseek-chat.json`, commit `4f8bb39` dirty). 10 unverified cases, 50 attempts: pass rate 96%, pass-all-k 90%, schema validity 100%, detection precision/recall 100%, correction accuracy 100%, rule accuracy 95%, false-alarm rate 0%, mean latency 891 ms. Both misses are `prep-002` (`PREP_DAT_FIXED`): sentence `Ich gehe zur Schule.` accepted, rule id `PREP_CONTRACTION`. Gate exit 1: no baseline file for `deepseek:deepseek-chat`. Committed baseline remains the Gemma run (same case sha `8b6925019621`, unverified pass rate 90%, schema validity 100%, mean latency 1,249 ms). Thresholds unchanged | Verify the ten cases, commit a clean tree, then `evals baseline` for DeepSeek |
+| 4 Dec | `npm run check` green: 326 tests, 83.74% coverage, web build. Day titles go through the vocabulary check. STATUS matches Chroma, DeepSeek/Gemma and the sixty-day story. Mahi story review still open. The DeepSeek k=5 run was not promoted | Mahi reads `context/story.md`; record workshop tool rounds in `model_calls`; keep a failed send or grade on screen |

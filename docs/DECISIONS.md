@@ -94,7 +94,7 @@ Each entry: the decision, the reason, the alternatives, and what would make us r
   meaning, with nothing outside it to keep in step.
 - **What it costs, and how the design answers it.**
   - No transactions and no constraints beyond the id. Answered by one writing module and
-    by append-only enforced in code for `events` and `memory`.
+    by append-only enforced in code for `events`, `memory`, `story_runs` and `model_calls`.
   - No joins, counts or ordered queries. Answered by a **read model** (CQRS): at start
     each process builds a SQL copy from Chroma (`backend/readmodel.py`, about one second
     for 16,000 records), replays `events` into progress, answers the app's queries from
