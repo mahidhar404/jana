@@ -24,6 +24,7 @@ thresholds are never weakened to get a green run.
 
 Top to bottom, one box at a time. A box is ticked when its check passes; the commit goes
 beside it once Mahi has said to commit. A new finding becomes a new box with the date.
+Who owns the next work, and what the other four must leave alone, is `docs/HANDOFF.md`.
 
 ---
 
@@ -111,10 +112,10 @@ beside it once Mahi has said to commit. A new finding becomes a new box with the
       story (deferred product scope, not blocked by the old `378216d` hold)
 - [x] Saved to Chroma (`story` collection) and as a reviewable file:
       `uv run python -m backend.storyline export` writes `context/story.md`
-- [x] **(Mahi / Yogesh, 4 December)** Review gate closed for the current tip: keep
-      `378216d` (days 6, 36, 3, 35; mean 0.8096). The sixty beats, judge rubric, and
-      `context/story.md` on `origin/main` are the accepted story. Further `improve`
-      is allowed again when you want it; the keep-or-revert hold is lifted
+- [x] **Recorded keep of `378216d`** (Yogesh, `ff50ebb`; ancestor of tip `478f511`).
+      Days 6, 36, 3 and 35 replaced; mean 0.8069 → 0.8096. That is the story on
+      `origin/main`. A revert, another `improve`, and a fresh read of
+      `context/story.md` stay with Mahi (`docs/HANDOFF.md`). The team does not start them
 - [x] Each day's opening scene generated, checked and stored before the day opens (the
       plan's `opening`, shown as validated story lines when the day opens). All 60 days
       written and judged; `context/story.md` exported
@@ -128,7 +129,10 @@ store. A failed send, grade, or load stays on screen with a retry.
 - [x] Journey (the map and the day's missions; future missions hidden)
 - [x] Episode (the story conversation; mission shown; opens from the plan)
 - [x] Flashcards (FSRS; due queue and day vocabulary)
-- [x] Codex (people and places from the cast; unmet as "???")
+- [x] Codex (people and places from the cast). A person or place whose first day
+      is not written yet shows as "???". `478f511` adds an "All 60 days" roster:
+      once a day plan exists, that day's people and place are listed, including
+      days the learner has not played. Journey still hides future missions
 - [x] Exam (Lesen, Hören, Schreiben, Sprechen), each activity tied to its day
 - [x] Me (progress that can go down; DeepSeek and Gemma status)
 - [x] A failed episode send keeps the draft (`Episode.tsx` clears it only after
@@ -190,3 +194,4 @@ store. A failed send, grade, or load stays on screen with a retry.
 | 4 Dec | Workshop tool rounds append to `model_calls`. A failed episode send keeps the draft; a failed flashcard grade stays on the card. Local LoRA was not started. DeepSeek baseline was not promoted. The live NPC proper-noun rule is still the lenient one | Mahi reads the story; verify the ten correction cases before any DeepSeek baseline; NPC name rule when you want it |
 | 4 Dec | Live NPC uses the workshop's name rule. Failed loads on Exam, Me, Shell, Journey, the day, Codex, Flashcards and Grammar stay on screen with a retry. Stub replies stay out of `model_calls`. LoRA not started. DeepSeek baseline not promoted. Story `378216d` still on hold | Mahi story review; ten-case verification before any DeepSeek baseline; LoRA only if you ask |
 | 4 Dec | Yogesh: **keep `378216d`** (ancestor of tip `c050afe`). Story-review PLAN box closed for the accepted tip. DeepSeek baseline **not** promoted: `evals check` loads 10/0 verified; existing k=5 run is dirty (`4f8bb39`) so `evals baseline` refuses; `prep-002` rule-id (`PREP_DAT_FIXED` vs model `PREP_CONTRACTION`) still needs a human label call before cases can be marked `verified: true` (BRIEF §5). LoRA still skipped | Mark/verify the ten cases (incl. `prep-002` label); clean `evals run --model deepseek --k 5`; then `evals baseline`. LoRA only if asked |
+| 4 Dec | Tip `478f511` (`origin/main`): Codex lists all sixty days and unlocks a person or place when that day is written, including days not yet played. Keep of `378216d` stands. DeepSeek baseline not promoted. LoRA not started. Team split is `docs/HANDOFF.md`. This docs pass did not re-run `npm run check` | Mahi verifies the ten cases (including `prep-002`) before any DeepSeek baseline. LoRA and another `improve` only if Mahi asks |
