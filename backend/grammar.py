@@ -29,7 +29,7 @@ import sqlite3
 from dataclasses import dataclass
 from typing import Any, Literal, get_args
 
-from backend import bank, events, generation
+from backend import bank, english, events, generation
 from backend.ingest.grammar import curriculum
 
 Shape = Literal["cloze", "transform", "choose", "order"]
@@ -37,6 +37,8 @@ SHAPES: tuple[Shape, ...] = get_args(Shape)
 # Kept on the server until the learner has answered: the answer itself, and the
 # explanation, which names it ("mit always takes the dative").
 HELD_BACK = ("answer", "why")
+# Drills whose English is never filled in by gloss: see `public`.
+UNFILLED = frozenset({"order", "choose"})
 # Every drill's answer is German he is shown once he has answered, so it is checked
 # against the syllabus like the rest, although `answer` is usually structure.
 GERMAN_KEYS = frozenset({"answer"})
@@ -60,15 +62,18 @@ in this order:
 Every "why" is one short sentence of ENGLISH naming the rule."""
 
 CONTRACT = """Reply with JSON only:
-{"cloze": {"sentence": "Ich fahre ___ dem Zug.", "answer": "mit",
-           "why": "mit always takes the dative."},
- "transform": {"sentence": "Er kauft ein Auto.", "instruction_de": "Schreiben Sie im Perfekt.",
+{"cloze": {"sentence": "Ich fahre ___ dem Zug.", "en": "I am going ___ by train.",
+           "answer": "mit", "why": "mit always takes the dative."},
+ "transform": {"sentence": "Er kauft ein Auto.", "en": "He is buying a car.",
+               "instruction_de": "Schreiben Sie im Perfekt.",
                "instruction_en": "Rewrite in the perfect tense.",
                "answer": "Er hat ein Auto gekauft.", "why": "kaufen is a weak verb with haben."},
  "choose": {"options": ["Ich helfe dir.", "Ich helfe dich.", "Ich helfe du."],
+            "en": "I am helping you.",
             "answer": "Ich helfe dir.", "why": "helfen takes the dative."},
  "order": {"words": ["morgen", "fahre", "ich", "nach", "Berlin"],
            "answer": "Ich fahre morgen nach Berlin.",
+           "en": "I am going to Berlin tomorrow.",
            "why": "The conjugated verb is the second element."}}"""
 
 
@@ -126,7 +131,7 @@ def build(conn: sqlite3.Connection, point_id: int, day: int | None = None) -> di
     stored = bank.unseen_for_point(conn, point_id)
     if stored is not None:
         bank.mark_seen(conn, stored["exercise_id"])
-        return public({**stored, "point": entry})
+        return public(conn, {**stored, "point": entry})
 
     words = generation.vocab_line(generation.due_words(conn, 5, day=day))
     instruction = (
@@ -150,15 +155,31 @@ def build(conn: sqlite3.Connection, point_id: int, day: int | None = None) -> di
     }
     task["exercise_id"] = bank.save(conn, task, grammar_point_id=point_id)
     bank.mark_seen(conn, task["exercise_id"])
-    return public({**task, "point": entry})
+    return public(conn, {**task, "point": entry})
 
 
-def public(task: dict[str, Any]) -> dict[str, Any]:
-    """The task as the browser sees it: every drill without its answer or explanation."""
-    body = {
-        shape: {key: value for key, value in drill.items() if key not in HELD_BACK}
-        for shape, drill in task["body"].items()
-    }
+def public(conn: sqlite3.Connection, task: dict[str, Any]) -> dict[str, Any]:
+    """The task as the browser sees it: every drill without its answer or explanation.
+
+    `en` is the stimulus in English. Two drills keep only the English the model
+    wrote as a translation, and get nothing filled in, because filled-in English
+    would give the answer away:
+
+    - order: a word-for-word gloss keeps the German word order ("Tomorrow drive
+      I to Berlin"), which is the answer laid out in English.
+    - choose: English cannot show a case error ("dir" and "dich" are both
+      "you"), so English per option is either three identical lines or a label
+      saying which one is wrong. The sentence's meaning, once, is enough.
+    """
+    index = english.lexicon_index(conn)
+    body = {}
+    for shape, drill in task["body"].items():
+        shown = {key: value for key, value in drill.items() if key not in HELD_BACK}
+        if shape in UNFILLED:
+            shown.pop("options_en", None)
+        else:
+            english.fill(conn, shown, index)
+        body[shape] = shown
     return {**task, "body": body}
 
 

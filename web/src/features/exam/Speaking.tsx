@@ -39,8 +39,7 @@ export function Speaking({ day }: { day?: number }) {
     <>
       <TeilTabs value={teil} onChange={setTeil} count={3} />
       <Head instructionDe={task.instruction_de} instructionEn={task.instruction_en} day={day}>
-        <Line text={prompt} onWord={setTapped} />
-        <p className="muted">{String(body.instruction_en ?? body.en ?? "")}</p>
+        <Line text={prompt} en={String(body.prompt_en ?? body.en ?? "")} onWord={setTapped} />
         <button type="button" className="btn btn--ghost"
                 onClick={() => void speak(prompt)}>{copy.codex.tapToHear}</button>
         <div className="row">

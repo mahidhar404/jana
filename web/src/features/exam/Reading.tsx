@@ -2,10 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/app/store";
 import { api } from "@/lib/api";
 import { copy } from "@/lib/copy";
-import { Line } from "@/ui/Line";
 import { LoadFailed } from "@/ui/LoadFailed";
 import { Loading } from "@/ui/Loading";
-import { bodyOf, Head, TeilTabs, useTeil } from "./shared";
+import { bodyOf, Choices, englishAt, Head, lineOf, Sentences, TeilTabs, useTeil } from "./shared";
 
 type Choice = string | { de?: string; text?: string; en?: string };
 
@@ -46,8 +45,8 @@ function Matching({ task, day, onWord, frozen, onScore }: {
   onScore?: (s: { got: number; total: number }) => void;
 }) {
   const body = bodyOf(task);
-  const ads = (body.ads as { key: string; de?: string; text?: string }[] | undefined) ?? [];
-  const situations = (body.situations as { de?: string; text?: string; answer?: string }[] | undefined) ?? [];
+  const ads = (body.ads as ({ key: string } & Shown)[] | undefined) ?? [];
+  const situations = (body.situations as (Shown & { answer?: string })[] | undefined) ?? [];
   const itemIds = (body.item_ids as number[] | undefined) ?? [];
   const [picked, setPicked] = useState<Record<number, string>>({});
   const [checked, setChecked] = useState(false);
@@ -84,7 +83,8 @@ function Matching({ task, day, onWord, frozen, onScore }: {
         {ads.map((ad) => (
           <div key={ad.key} className="ad">
             <span className="ad__key">{ad.key}</span>
-            <Line text={ad.de ?? ad.text ?? ""} onWord={onWord} />
+            <Sentences text={ad.de ?? ad.text ?? ""} en={ad.en} translation={ad.translation}
+                       lines={ad.lines} onWord={onWord} />
           </div>
         ))}
       </div>
@@ -93,7 +93,8 @@ function Matching({ task, day, onWord, frozen, onScore }: {
           const right = picked[index] === situation.answer;
           return (
             <div key={index} className={`situation ${checked ? (right ? "is-right" : "is-wrong") : ""}`}>
-              <Line text={situation.de ?? situation.text ?? ""} onWord={onWord} />
+              <Sentences text={situation.de ?? situation.text ?? ""} en={situation.en}
+                         translation={situation.translation} lines={situation.lines} onWord={onWord} />
               <div className="keys">
                 {[...ads.map((a) => a.key), "x"].map((key) => (
                   <button key={key} type="button" disabled={locked}
@@ -129,25 +130,29 @@ function Stances({ task, day, onWord }: {
   day?: number; onWord: (w: string) => void;
 }) {
   const body = bodyOf(task);
-  const opinions = (body.opinions as { who?: string; name?: string; de?: string; text?: string; stance?: string }[] | undefined) ?? [];
+  const opinions = (body.opinions as (Shown & { who?: string; name?: string; stance?: string })[] | undefined) ?? [];
+  const heading = String(body.question || body.topic || "");
   const [picked, setPicked] = useState<Record<number, string>>({});
   const [checked, setChecked] = useState(false);
   const score = opinions.filter((o, i) => picked[i] === o.stance).length;
   return (
     <Head instructionDe={task.instruction_de} instructionEn={task.instruction_en} day={day}>
-      <h2 style={{ marginTop: 10 }}>{String(body.topic ?? body.question ?? "")}</h2>
+      <Sentences text={heading} en={body.en} translation={body.translation} lines={body.lines}
+                 onWord={onWord} />
       {opinions.map((opinion, index) => (
         <div key={index} className={`opinion ${checked
           ? (picked[index] === opinion.stance ? "is-right" : "is-wrong") : ""}`}>
           <span className="opinion__name">{opinion.who ?? opinion.name}</span>
-          <Line text={opinion.de ?? opinion.text ?? ""} onWord={onWord} />
+          <Sentences text={opinion.de ?? opinion.text ?? ""} en={opinion.en}
+                     translation={opinion.translation} lines={opinion.lines} onWord={onWord} />
           <div className="keys">
-            {["dafür", "dagegen"].map((stance) => (
+            {(["dafür", "dagegen"] as const).map((stance) => (
               <button key={stance} type="button" disabled={checked}
                       className={`key key--wide ${picked[index] === stance ? "is-on" : ""} ${
                         checked && stance === opinion.stance ? "is-answer" : ""}`}
                       onClick={() => setPicked((p) => ({ ...p, [index]: stance }))}>
-                {stance}
+                <span lang="de">{stance}</span>
+                <span className="line__en" lang="en">{stance === "dafür" ? "for" : "against"}</span>
               </button>
             ))}
           </div>
@@ -170,40 +175,26 @@ function Rules({ task, day, onWord }: {
   day?: number; onWord: (w: string) => void;
 }) {
   const body = bodyOf(task);
-  const rules = (body.rules as string[] | undefined) ?? [];
-  const questions = (body.questions as {
-    de?: string; q?: string; en?: string; answer?: string;
-    options?: (string | { de?: string; text?: string; en?: string })[];
-  }[] | undefined) ?? [];
+  const rules = (body.rules as unknown[] | undefined) ?? [];
+  const questions = (body.questions as (Shown & { options?: unknown; options_en?: unknown; answer?: string })[] | undefined) ?? [];
   const [picked, setPicked] = useState<Record<number, string>>({});
   return (
     <Head instructionDe={task.instruction_de} instructionEn={task.instruction_en} day={day}>
       <div className="rules">
-        <ol>{rules.map((rule, i) => (
-          <li key={i}><Line text={rule} onWord={onWord} /></li>
-        ))}</ol>
+        <ol>{rules.map((rule, i) => {
+          const line = lineOf(rule, englishAt(body.rules_en, i));
+          return (
+            <li key={i}><Sentences text={line.de} en={line.en} onWord={onWord} /></li>
+          );
+        })}</ol>
       </div>
       {questions.map((question, qi) => (
         <div key={qi} className="question">
-          <Line text={question.de ?? question.q ?? ""} en={question.en}
-                enClassName="opt__en" onWord={onWord} />
-          {(question.options ?? []).map((option) => {
-            const choice = choiceOf(option);
-            return (
-              <button key={choice.de} type="button"
-                      className={`optbtn ${picked[qi] ? (choice.de === question.answer ? "is-right"
-                        : choice.de === picked[qi] ? "is-wrong" : "") : ""}`}
-                      disabled={Boolean(picked[qi])}
-                      onClick={() => setPicked((p) => ({ ...p, [qi]: choice.de }))}>
-                {choice.en ? (
-                  <>
-                    <span className="de">{choice.de}</span>
-                    <span className="opt__en">{choice.en}</span>
-                  </>
-                ) : choice.de}
-              </button>
-            );
-          })}
+          <Sentences text={question.de ?? question.q ?? ""} en={question.en} enClassName="opt__en"
+                     translation={question.translation} lines={question.lines} onWord={onWord} />
+          <Choices options={question.options} optionsEn={question.options_en}
+                   picked={picked[qi]} answer={question.answer}
+                   onPick={(option) => setPicked((p) => ({ ...p, [qi]: option }))} />
         </div>
       ))}
     </Head>
@@ -215,38 +206,31 @@ function Passage({ task, day, onWord }: {
   day?: number; onWord: (w: string) => void;
 }) {
   const body = bodyOf(task);
-  const questions = (body.questions as {
-    de?: string; q?: string; en?: string; answer?: string;
-    options?: (string | { de?: string; text?: string; en?: string })[];
-  }[] | undefined) ?? [];
+  const questions = (body.questions as (Shown & { options?: unknown; options_en?: unknown; answer?: string })[] | undefined) ?? [];
   const [picked, setPicked] = useState<Record<number, string>>({});
   return (
     <Head instructionDe={task.instruction_de ?? "Lesen Sie den Text."}
           instructionEn={task.instruction_en ?? copy.modules.reading} day={day}>
-      <Line text={String(body.text ?? "")} onWord={onWord} />
+      <Sentences text={String(body.text ?? "")} en={body.en} translation={body.translation}
+                 lines={body.lines} onWord={onWord} />
       {questions.map((question, qi) => (
         <div key={qi} className="question">
-          <Line text={question.de ?? question.q ?? ""} en={question.en}
-                enClassName="opt__en" onWord={onWord} />
-          {(question.options ?? []).map((option) => {
-            const choice = choiceOf(option);
-            return (
-              <button key={choice.de} type="button"
-                      className={`optbtn ${picked[qi] ? (choice.de === question.answer ? "is-right"
-                        : choice.de === picked[qi] ? "is-wrong" : "") : ""}`}
-                      disabled={Boolean(picked[qi])}
-                      onClick={() => setPicked((p) => ({ ...p, [qi]: choice.de }))}>
-                {choice.en ? (
-                  <>
-                    <span className="de">{choice.de}</span>
-                    <span className="opt__en">{choice.en}</span>
-                  </>
-                ) : choice.de}
-              </button>
-            );
-          })}
+          <Sentences text={question.de ?? question.q ?? ""} en={question.en} enClassName="opt__en"
+                     translation={question.translation} lines={question.lines} onWord={onWord} />
+          <Choices options={question.options} optionsEn={question.options_en}
+                   picked={picked[qi]} answer={question.answer}
+                   onPick={(option) => setPicked((p) => ({ ...p, [qi]: option }))} />
         </div>
       ))}
     </Head>
   );
 }
+
+type Shown = {
+  de?: string;
+  text?: string;
+  q?: string;
+  en?: string;
+  translation?: string;
+  lines?: { de?: string; en?: string; translation?: string }[];
+};

@@ -247,13 +247,23 @@ def parse[T: BaseModel](text: str, schema: type[T]) -> tuple[T | None, str | Non
         return None, f"schema mismatch: {exc.error_count()} errors, first: {exc.errors()[0]['msg']}"
 
 
+def is_structural_key(key: str, structural: frozenset[str] = STRUCTURAL_KEYS) -> bool:
+    """English is not German. `en` and `translation` are the episode names; `options_en`
+    and the other `*_en` siblings are the same thing beside a list or a second field.
+
+    Checking that English against the syllabus rejects a good exercise for containing
+    English, which is why a forgotten key once forced every task onto the template.
+    """
+    return key in structural or key.endswith("_en")
+
+
 def german_strings(value: Any, structural: frozenset[str] = STRUCTURAL_KEYS) -> list[str]:
-    """Every German-bearing string in a reply, for validation: all but `structural` keys."""
+    """Every German-bearing string in a reply, for validation: all but structural keys."""
     if isinstance(value, dict):
         return [
             s
             for key, item in value.items()
-            if key not in structural
+            if not is_structural_key(key, structural)
             for s in german_strings(item, structural)
         ]
     if isinstance(value, list):

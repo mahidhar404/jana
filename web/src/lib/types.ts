@@ -167,10 +167,15 @@ export interface GrammarPoint {
 /** The four drill shapes, as the browser receives them: without the answer or the
  *  explanation, which arrive in the `GrammarResult` once the learner has answered.
  *  `test_typed_answers.py` holds this. */
-export interface ClozeBody { sentence: string }
-export interface TransformBody { sentence: string; instruction_de: string; instruction_en: string }
-export interface ChooseBody { sentence?: string; options: string[] }
-export interface OrderBody { words: string[] }
+export interface ClozeBody { sentence: string; en?: string; translation?: string }
+export interface TransformBody {
+  sentence: string; en?: string; translation?: string;
+  instruction_de: string; instruction_en: string;
+}
+/** No English per option: it would be identical lines or say which one is wrong. */
+export interface ChooseBody { sentence?: string; en?: string; options: string[] }
+/** `en` only when the model wrote a translation; a gloss would lay out the answer. */
+export interface OrderBody { words: string[]; en?: string; translation?: string }
 
 export interface GrammarTask {
   point: GrammarPoint;
@@ -217,6 +222,8 @@ export interface DictationResult {
   correct: boolean;
   missed: string[];
   expected: string;
+  /** English of the transcript. Gloss when the clip has no stored translation. */
+  expected_en?: string;
 }
 
 export interface AudioStats {
@@ -265,8 +272,10 @@ export interface SchreibenScore {
   kohaerenz: number;
   wortschatz: number;
   strukturen: number;
-  fixes: { was: string; now: string; why?: string }[];
+  fixes: { was: string; now: string; why?: string; was_en?: string; now_en?: string }[];
   covered: boolean[];
+  better_version?: string;
+  better_version_en?: string;
 }
 
 export interface SprechenTask {

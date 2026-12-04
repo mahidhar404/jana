@@ -43,6 +43,7 @@ from backend import (
     agent_service,
     audio,
     bank,
+    english,
     events,
     explain,
     fsrs,
@@ -292,9 +293,16 @@ def chat(conn: Db, payload: ChatTurn) -> dict[str, Any]:
 # --------------------------------------------------------------------- Lesen
 @app.get("/api/lesen")
 def lesen(conn: Db, teil: int | None = None, day: int | None = None) -> dict[str, Any]:
+    material = (
+        modules.lesen_teil(conn, teil, day=day)
+        if teil is not None
+        else modules.lesen(conn, day=day)
+    )
+    payload = asdict(material)
     if teil is not None:
-        return asdict(modules.lesen_teil(conn, teil, day=day))
-    return asdict(modules.lesen(conn, day=day))
+        payload["modul"] = "lesen"
+        payload["teil"] = teil
+    return english.attach(conn, payload)
 
 
 @app.post("/api/lesen/answer")
@@ -317,9 +325,16 @@ def lesen_answer(conn: Db, payload: ModuleAnswer) -> dict[str, Any]:
 @app.get("/api/hoeren")
 def hoeren(conn: Db, teil: int | None = None, day: int | None = None) -> dict[str, Any]:
     """Returns text. The browser speaks it — see the note in backend/modules.py."""
+    material = (
+        modules.hoeren_teil(conn, teil, day=day)
+        if teil is not None
+        else modules.hoeren(conn, day=day)
+    )
+    payload = asdict(material)
     if teil is not None:
-        return asdict(modules.hoeren_teil(conn, teil, day=day))
-    return asdict(modules.hoeren(conn, day=day))
+        payload["modul"] = "hoeren"
+        payload["teil"] = teil
+    return english.attach(conn, payload)
 
 
 @app.post("/api/hoeren/answer")
@@ -340,7 +355,7 @@ def hoeren_answer(conn: Db, payload: ModuleAnswer) -> dict[str, Any]:
             payload.response,
         ),
     )
-    return result
+    return english.annotate_grade(conn, result)
 
 
 # ----------------------------------------------------------------- Schreiben
@@ -348,29 +363,37 @@ def hoeren_answer(conn: Db, payload: ModuleAnswer) -> dict[str, Any]:
 def schreiben(conn: Db, teil: int | None = None, day: int | None = None) -> dict[str, Any]:
     """Anchored to the day's scene when there is one; the fixed Teil bank otherwise."""
     if day is not None:
-        return modules.schreiben_task(conn, day=day, teil=teil or 1)
-    task, english, t = modules.schreiben_prompt(teil)
-    return {"task": task, "en": english, "min_words": 40, "teil": t}
+        task = modules.schreiben_task(conn, day=day, teil=teil or 1)
+        return english.attach(conn, {"modul": "schreiben", "teil": teil or 1, **task})
+    task, task_en, resolved = modules.schreiben_prompt(teil)
+    return english.attach(
+        conn,
+        {"modul": "schreiben", "teil": resolved, "task": task, "en": task_en, "min_words": 40},
+    )
 
 
 @app.post("/api/schreiben/grade")
 def schreiben_grade(conn: Db, payload: ModuleAnswer) -> dict[str, Any]:
     teil = payload.teil if payload.teil is not None else 1
-    return modules.grade_schreiben(conn, payload.response, teil=teil)
+    return english.annotate_grade(conn, modules.grade_schreiben(conn, payload.response, teil=teil))
 
 
 # ------------------------------------------------------------------ Sprechen
 @app.get("/api/sprechen")
 def sprechen(conn: Db, teil: int | None = None, day: int | None = None) -> dict[str, Any]:
     if day is not None and teil in (None, 3):
-        return {"teil": 3, "data": modules.sprechen_task(conn, day=day, teil=3)}
-    return modules.sprechen_prompt(teil)
+        return english.attach(
+            conn,
+            {"modul": "sprechen", "teil": 3, "data": modules.sprechen_task(conn, day=day, teil=3)},
+        )
+    return english.attach(conn, {"modul": "sprechen", **modules.sprechen_prompt(teil)})
 
 
 @app.post("/api/sprechen/grade")
 def sprechen_grade(conn: Db, payload: ModuleAnswer) -> dict[str, Any]:
     teil = payload.teil if payload.teil is not None else 3
-    return modules.grade_sprechen(conn, payload.response, payload.prompt, teil=teil)
+    graded = modules.grade_sprechen(conn, payload.response, payload.prompt, teil=teil)
+    return english.annotate_grade(conn, graded)
 
 
 # ------------------------------------------------- dictionary and explanation
@@ -539,7 +562,7 @@ def exam_teil(
         stored = bank.unseen(conn, modul, teil, day)
         if stored is not None:
             bank.mark_seen(conn, stored["exercise_id"])
-            return stored
+            return english.attach(conn, stored)
 
     if modul == "lesen":
         body = asdict(modules.lesen_teil(conn, teil, day=day))
@@ -561,7 +584,7 @@ def exam_teil(
     }
     task["exercise_id"] = bank.save(conn, task)
     bank.mark_seen(conn, task["exercise_id"])
-    return task
+    return english.attach(conn, task)
 
 
 # Cut clips are served straight off disk. They are content, not user data, and
@@ -632,7 +655,7 @@ def hoeren_real_answer(conn: Db, payload: Dictation) -> dict[str, Any]:
     text = audio.clip_text(conn, payload.clip_id)
     if text is None:
         raise HTTPException(404, "no such clip")
-    return modules.grade_hoeren(payload.response, text)
+    return english.annotate_grade(conn, modules.grade_hoeren(payload.response, text))
 
 
 @app.get("/api/audio/stats")

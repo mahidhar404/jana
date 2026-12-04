@@ -7,7 +7,7 @@ import type { DictationResult, RealDictation } from "@/lib/types";
 import { Line } from "@/ui/Line";
 import { LoadFailed } from "@/ui/LoadFailed";
 import { Loading } from "@/ui/Loading";
-import { bodyOf, Head, VoiceBadge, useTeil } from "./shared";
+import { bodyOf, Head, Sentences, VoiceBadge, useTeil } from "./shared";
 
 export function Listening({ day }: { day?: number }) {
   const setTapped = useApp((s) => s.setTapped);
@@ -71,7 +71,7 @@ function RealAudio({ onWord }: { onWord: (w: string) => void }) {
       <p className={`anchor ${body.is_exam_audio ? "anchor--exam" : ""}`}>
         {body.is_exam_audio ? copy.provenance.corpus : body.origin}
       </p>
-      <p className="sub">{copy.exam.instructions}</p>
+      <Line text={clip.instruction_de} en={clip.instruction_en} className="exam__instruction" />
       <div className="listen">
         <button type="button" className="playbig" onClick={() => {
           if (player.current) { player.current.currentTime = 0; void player.current.play(); }
@@ -102,7 +102,7 @@ function RealAudio({ onWord }: { onWord: (w: string) => void }) {
             {(result.accuracy * 100).toFixed(0)}%
             {result.missed.length ? ` · ${result.missed.join(", ")}` : ""}
           </p>
-          <Line text={result.expected} onWord={onWord} />
+          <Line text={result.expected} en={result.expected_en} onWord={onWord} />
         </div>
       ) : null}
     </div>
@@ -115,7 +115,7 @@ function SingleListen({ task, day, onWord }: {
 }) {
   const body = bodyOf(task);
   const text = String(body.monologue ?? body.text ?? "");
-  const statements = (body.statements as { de?: string; text?: string; true?: boolean }[] | undefined) ?? [];
+  const statements = (body.statements as { de?: string; text?: string; true?: boolean; en?: string }[] | undefined) ?? [];
   const [played, setPlayed] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [via, setVia] = useState<string | null>(null);
@@ -138,14 +138,18 @@ function SingleListen({ task, day, onWord }: {
           {playing ? <span className="bars"><i /><i /><i /><i /></span> : "▶"}
         </button>
         <p className="muted">
-          {played ? copy.exam.playOnce : copy.exam.playOnce}
+          {copy.exam.playOnce}
           {via ? <VoiceBadge source={via} /> : null}
         </p>
       </div>
+      {revealed ? (
+        <Sentences text={text} en={body.en} translation={body.translation} lines={body.lines}
+                   onWord={onWord} />
+      ) : null}
       {statements.map((statement, index) => (
         <div key={index} className={`statement ${revealed
           ? (picked[index] === statement.true ? "is-right" : "is-wrong") : ""}`}>
-          <Line text={statement.de ?? statement.text ?? ""} onWord={onWord} />
+          <Line text={statement.de ?? statement.text ?? ""} en={statement.en} onWord={onWord} />
           <div className="keys">
             {[true, false].map((value) => (
               <button key={String(value)} type="button" disabled={revealed}
@@ -178,10 +182,10 @@ function WhoSaidIt({ task, day, onWord }: {
   day?: number; onWord: (w: string) => void;
 }) {
   const body = bodyOf(task);
-  const turns = (body.dialogue as { who?: string; speaker?: string; de?: string; text?: string }[] | undefined)
-    ?? (body.turns as { who?: string; speaker?: string; de?: string; text?: string }[] | undefined)
+  const turns = (body.dialogue as { who?: string; speaker?: string; de?: string; text?: string; en?: string }[] | undefined)
+    ?? (body.turns as { who?: string; speaker?: string; de?: string; text?: string; en?: string }[] | undefined)
     ?? [];
-  const statements = (body.statements as { de?: string; text?: string; who?: string }[] | undefined) ?? [];
+  const statements = (body.statements as { de?: string; text?: string; who?: string; en?: string }[] | undefined) ?? [];
   const speakers = (body.speakers as string[] | undefined) ?? ["A", "B"];
   const [picked, setPicked] = useState<Record<number, string>>({});
   const [revealed, setRevealed] = useState(false);
@@ -214,7 +218,7 @@ function WhoSaidIt({ task, day, onWord }: {
           {turns.map((turn, i) => (
             <div key={i} className="dline">
               <span className="dline__who">{turn.who ?? turn.speaker}</span>
-              <Line text={turn.de ?? turn.text ?? ""} onWord={onWord} />
+              <Sentences text={turn.de ?? turn.text ?? ""} en={turn.en} onWord={onWord} />
             </div>
           ))}
         </div>
@@ -222,14 +226,15 @@ function WhoSaidIt({ task, day, onWord }: {
       {statements.map((statement, index) => (
         <div key={index} className={`statement ${revealed
           ? (picked[index] === statement.who ? "is-right" : "is-wrong") : ""}`}>
-          <Line text={statement.de ?? statement.text ?? ""} onWord={onWord} />
+          <Line text={statement.de ?? statement.text ?? ""} en={statement.en} onWord={onWord} />
           <div className="keys">
             {[...speakers, "beide"].map((value) => (
               <button key={value} type="button" disabled={revealed}
                       className={`key key--wide ${picked[index] === value ? "is-on" : ""} ${
                         revealed && value === statement.who ? "is-answer" : ""}`}
                       onClick={() => setPicked((p) => ({ ...p, [index]: value }))}>
-                {value}
+                <span lang="de">{value}</span>
+                {value === "beide" ? <span className="line__en" lang="en">both</span> : null}
               </button>
             ))}
           </div>
@@ -296,7 +301,8 @@ function Dictation({ task, day, onWord }: {
           <p className={result.correct || (result.accuracy ?? 0) >= 0.8 ? "ok" : "warn"}>
             {result.accuracy != null ? `${(result.accuracy * 100).toFixed(0)}%` : (result.correct ? copy.exam.correct : copy.exam.wrong)}
           </p>
-          <Line text={text} onWord={onWord} />
+          <Sentences text={text} en={body.en} translation={body.translation} lines={body.lines}
+                     onWord={onWord} />
         </div>
       ) : null}
     </Head>

@@ -36,7 +36,7 @@ import sqlite3
 from dataclasses import asdict, dataclass, field
 from typing import Any
 
-from backend import bank, generation
+from backend import bank, english, generation
 
 
 @dataclass
@@ -97,21 +97,33 @@ def lesen_teil3(conn: sqlite3.Connection, day: int | None = None) -> Task:
     )
     contract = (
         "Reply with JSON only:\n"
-        '{"ads": [{"key": "a", "text": "<the ad in German>"}],\n'
-        ' "situations": [{"text": "<situation in German>", "answer": "a"}],\n'
-        ' "en": "<one-line English summary of the topic>"}\n'
-        'Use "x" as the answer for the situation that matches no ad.'
+        '{"ads": [{"key": "a", "text": "<the ad in German>", "en": "<that ad in English>"}],\n'
+        ' "situations": [{"text": "<situation in German>", "answer": "a",\n'
+        '                 "en": "<that situation in English>"}]}\n'
+        'Use "x" as the answer for the situation that matches no ad.\n'
+        "Each en is the natural English of that one German text."
     )
     fallback = {
         "ads": [
-            {"key": "a", "text": "Zimmer in Berlin frei. 400 Euro pro Monat."},
-            {"key": "b", "text": "Ich gebe Deutschunterricht. 15 Euro die Stunde."},
+            {
+                "key": "a",
+                "text": "Zimmer in Berlin frei. 400 Euro pro Monat.",
+                "en": "Room available in Berlin. 400 euros a month.",
+            },
+            {
+                "key": "b",
+                "text": "Ich gebe Deutschunterricht. 15 Euro die Stunde.",
+                "en": "I give German lessons. 15 euros an hour.",
+            },
         ],
         "situations": [
-            {"text": "Anna sucht ein Zimmer in Berlin.", "answer": "a"},
-            {"text": "Tom sucht ein Auto.", "answer": "x"},
+            {
+                "text": "Anna sucht ein Zimmer in Berlin.",
+                "answer": "a",
+                "en": "Anna is looking for a room in Berlin.",
+            },
+            {"text": "Tom sucht ein Auto.", "answer": "x", "en": "Tom is looking for a car."},
         ],
-        "en": "small ads",
     }
     return _make(
         conn,
@@ -142,16 +154,27 @@ def lesen_teil4(conn: sqlite3.Connection, day: int | None = None) -> Task:
         "Reply with JSON only:\n"
         '{"question": "<the question, in German>",\n'
         ' "en": "<the question in English>",\n'
-        ' "opinions": [{"name": "Lena", "text": "<opinion in German>",'
-        ' "stance": "dafür"}]}\n'
-        'stance is exactly "dafür" or "dagegen".'
+        ' "opinions": [{"name": "Lena", "text": "<opinion in German>",\n'
+        '               "en": "<that opinion in English>", "stance": "dafür"}]}\n'
+        'stance is exactly "dafür" or "dagegen". '
+        "Each opinion's en translates that opinion, not the question."
     )
     fallback = {
         "question": "Sollen Kinder ein Handy in der Schule haben?",
         "en": "Should children have a phone at school?",
         "opinions": [
-            {"name": "Lena", "text": "Ein Handy ist wichtig für Notfälle.", "stance": "dafür"},
-            {"name": "Tom", "text": "Die Kinder lernen dann nicht gut.", "stance": "dagegen"},
+            {
+                "name": "Lena",
+                "text": "Ein Handy ist wichtig für Notfälle.",
+                "en": "A phone is important for emergencies.",
+                "stance": "dafür",
+            },
+            {
+                "name": "Tom",
+                "text": "Die Kinder lernen dann nicht gut.",
+                "stance": "dagegen",
+                "en": "The children do not learn well then.",
+            },
         ],
     }
     return _make(
@@ -181,19 +204,27 @@ def lesen_teil5(conn: sqlite3.Connection, day: int | None = None) -> Task:
     )
     contract = (
         "Reply with JSON only:\n"
-        '{"title": "<title in German>", "rules": ["<rule>"],\n'
-        ' "en": "<English summary>",\n'
-        ' "questions": [{"q": "<question in German>",'
-        ' "options": ["a","b","c"], "answer": "<the correct option>"}]}'
+        '{"title": "<title in German>", "en": "<title in English>",\n'
+        ' "rules": ["<rule in German>"], "rules_en": ["<that rule in English>"],\n'
+        ' "questions": [{"q": "<question in German>", "en": "<question in English>",\n'
+        '   "options": ["<option in German>"], "options_en": ["<that option in English>"],\n'
+        '   "answer": "<the correct option, copied exactly>"}]}\n'
+        "rules_en and options_en follow the German lists one for one."
     )
     fallback = {
         "title": "Hausordnung",
-        "en": "house rules",
+        "en": "House rules",
         "rules": ["Bitte sind Sie nach 22 Uhr leise.", "Der Müll kommt in die Tonnen im Hof."],
+        "rules_en": [
+            "Please be quiet after 10 pm.",
+            "The rubbish goes in the bins in the courtyard.",
+        ],
         "questions": [
             {
                 "q": "Wann muss man leise sein?",
+                "en": "When do you have to be quiet?",
                 "options": ["nach 22 Uhr", "nach 18 Uhr", "immer"],
+                "options_en": ["after 10 pm", "after 6 pm", "always"],
                 "answer": "nach 22 Uhr",
             }
         ],
@@ -225,15 +256,20 @@ def hoeren_teil2(conn: sqlite3.Connection, day: int | None = None) -> Task:
     contract = (
         "Reply with JSON only:\n"
         '{"text": "<the announcement in German>",\n'
-        ' "en": "<English translation>",\n'
-        ' "statements": [{"text": "<statement in German>", "true": true}]}'
+        ' "en": "<English, one sentence per German sentence, same order>",\n'
+        ' "statements": [{"text": "<statement in German>", "en": "<that statement in English>",\n'
+        '                 "true": true}]}'
     )
     fallback = {
         "text": "Willkommen im Museum. Die Tour beginnt um zehn Uhr. Bitte machen Sie keine Fotos.",
         "en": "Welcome to the museum. The tour starts at ten. Please don't take photos.",
         "statements": [
-            {"text": "Die Tour beginnt um zehn Uhr.", "true": True},
-            {"text": "Fotos sind erlaubt.", "true": False},
+            {
+                "text": "Die Tour beginnt um zehn Uhr.",
+                "en": "The tour starts at ten.",
+                "true": True,
+            },
+            {"text": "Fotos sind erlaubt.", "en": "Photos are allowed.", "true": False},
         ],
     }
     return _make(
@@ -263,21 +299,33 @@ def hoeren_teil4(conn: sqlite3.Connection, day: int | None = None) -> Task:
     )
     contract = (
         "Reply with JSON only:\n"
-        '{"topic": "<topic in German>", "a_name": "<name>", "b_name": "<name>",\n'
-        ' "turns": [{"speaker": "a", "text": "<what they say in German>"}],\n'
-        ' "en": "<English summary>",\n'
-        ' "statements": [{"text": "<statement in German>", "who": "a"}]}'
+        '{"topic": "<topic in German>", "en": "<the topic in English>",\n'
+        ' "a_name": "<name>", "b_name": "<name>",\n'
+        ' "turns": [{"speaker": "a", "text": "<what they say in German>",\n'
+        '            "en": "<that line in English>"}],\n'
+        ' "statements": [{"text": "<statement in German>", "en": "<that statement in English>",\n'
+        '                 "who": "a"}]}'
     )
     fallback = {
         "topic": "Auto oder Fahrrad?",
+        "en": "Car or bicycle?",
         "a_name": "Jonas",
         "b_name": "Mia",
-        "en": "car or bicycle",
         "turns": [
-            {"speaker": "a", "text": "Ich fahre lieber mit dem Auto."},
-            {"speaker": "b", "text": "Das Fahrrad ist billiger und gesund."},
+            {
+                "speaker": "a",
+                "text": "Ich fahre lieber mit dem Auto.",
+                "en": "I prefer to go by car.",
+            },
+            {
+                "speaker": "b",
+                "text": "Das Fahrrad ist billiger und gesund.",
+                "en": "The bicycle is cheaper and healthy.",
+            },
         ],
-        "statements": [{"text": "Das Fahrrad ist billig.", "who": "b"}],
+        "statements": [
+            {"text": "Das Fahrrad ist billig.", "en": "The bicycle is cheap.", "who": "b"}
+        ],
     }
     return _make(
         conn,
@@ -302,18 +350,24 @@ def schreiben_teil3(conn: sqlite3.Connection, day: int | None = None) -> Task:
     )
     contract = (
         "Reply with JSON only:\n"
-        '{"task": "<the situation, in German>", "en": "<in English>",\n'
-        ' "to": "<who he is writing to, in German>",\n'
-        ' "must_cover": ["<point 1 in German>", "<point 2>", "<point 3>"]}'
+        '{"task": "<the situation, in German>", "en": "<the situation in English>",\n'
+        ' "to": "<who he is writing to, in German>", "to_en": "<that in English>",\n'
+        ' "must_cover": ["<point in German>"], "must_cover_en": ["<that point in English>"]}'
     )
     fallback = {
         "task": "Sie haben einen Termin beim Arzt, aber Sie können nicht kommen.",
-        "en": "You have a doctor's appointment but cannot come.",
+        "en": "You have a doctor's appointment, but you cannot come.",
         "to": "die Arztpraxis",
+        "to_en": "the doctor's office",
         "must_cover": [
             "Warum Sie nicht kommen können",
             "Entschuldigung",
             "Bitten Sie um einen neuen Termin",
+        ],
+        "must_cover_en": [
+            "Why you cannot come",
+            "An apology",
+            "Ask for a new appointment",
         ],
     }
     return _make(
@@ -348,13 +402,14 @@ def sprechen_teil3(conn: sqlite3.Connection, day: int | None = None) -> Task:
     )
     contract = (
         "Reply with JSON only:\n"
-        '{"speaker": "<name>", "topic": "<topic in German>",\n'
+        '{"speaker": "<name>", "topic": "<topic in German>", "topic_en": "<topic in English>",\n'
         ' "presentation": "<the presentation in German>",\n'
-        ' "en": "<English translation>"}'
+        ' "en": "<English, one sentence per German sentence, same order>"}'
     )
     fallback = {
         "speaker": "Nadia",
         "topic": "Mein Heimatort",
+        "topic_en": "My hometown",
         "presentation": "Ich komme aus einer kleinen Stadt. Dort ist es sehr ruhig. "
         "Meine Familie wohnt noch da. Ich besuche sie oft.",
         "en": "I come from a small town. It is very quiet there. "
@@ -374,6 +429,7 @@ def sprechen_teil3(conn: sqlite3.Connection, day: int | None = None) -> Task:
         day,
     )
     task.body["expects"] = ["eine Frage", "noch eine Frage", "eine Rückmeldung"]
+    task.body["expects_en"] = ["one question", "another question", "a piece of feedback"]
     return task
 
 
@@ -407,13 +463,15 @@ def build(
         stored = bank.unseen(conn, modul, teil, day)
         if stored is not None:
             bank.mark_seen(conn, stored["exercise_id"])
-            return stored
+            return english.attach(conn, stored)
 
     task = asdict(builder(conn, day))
     task["exercise_id"] = bank.save(conn, task)
     bank.mark_seen(conn, task["exercise_id"])
     task["from_bank"] = False
-    return task
+    # English is added on the way out. Saving the gloss would change the body
+    # the bank matches on, and a later lexicon edit would fork every exercise.
+    return english.attach(conn, task)
 
 
 def stock(

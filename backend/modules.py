@@ -45,10 +45,16 @@ SPRECHEN_MAX = 10
 HOEREN_PASS = 0.8
 
 QUESTIONS_CONTRACT = """Reply with JSON only:
-{"%s": "<German text>", "en": "<English translation>",
- "questions": [{"q": "<question or statement in German>", "options": ["<a>", "<b>", "<c>"],
+{"%s": "<German text>",
+ "en": "<natural English, one sentence per German sentence, same order>",
+ "questions": [{"q": "<question or statement in German>", "en": "<English>",
+                "options": ["<a>", "<b>", "<c>"],
+                "options_en": ["<a in English>", "<b in English>", "<c in English>"],
                 "answer": "<the correct option, copied exactly>"}]}"""
-TRUE_FALSE = 'Each statement has the options ["richtig", "falsch"] and its answer is one of them.'
+TRUE_FALSE = (
+    'Each statement has the options ["richtig", "falsch"] and its answer is one of them. '
+    'options_en is ["right", "wrong"].'
+)
 
 
 @dataclass
@@ -101,7 +107,9 @@ def lesen(conn: sqlite3.Connection, day: int | None = None) -> Material:
             questions=[
                 {
                     "q": "Wo wohne ich?",
+                    "en": "Where do I live?",
                     "options": ["in Indien", "in Deutschland", "in Berlin"],
+                    "options_en": ["in India", "in Germany", "in Berlin"],
                     "answer": "in Indien",
                 }
             ],
@@ -351,16 +359,19 @@ SPRECHEN_TEIL1_TASKS = [
         "scenario": "Sie und Ihr Freund möchten zusammen eine Geburtstagsparty organisieren.",
         "en": "You and your friend want to organize a birthday party together.",
         "points": ["Wann?", "Wo?", "Essen und Trinken?", "Musik?", "Gäste?"],
+        "points_en": ["When?", "Where?", "Food and drink?", "Music?", "Guests?"],
     },
     {
         "scenario": "Sie und Ihr Kollege möchten einen Ausflug machen.",
         "en": "You and your colleague want to take a trip.",
         "points": ["Wohin?", "Wann?", "Verkehrsmittel?", "Aktivitäten?", "Kosten?"],
+        "points_en": ["Where to?", "When?", "Transport?", "Activities?", "Cost?"],
     },
     {
         "scenario": "Sie und ein Freund möchten eine Lerngruppe gründen.",
         "en": "You and a friend want to start a study group.",
         "points": ["Welches Fach?", "Wie oft?", "Wo?", "Wer noch?", "Materialien?"],
+        "points_en": ["Which subject?", "How often?", "Where?", "Who else?", "Materials?"],
     },
     {
         "scenario": "Sie ziehen um und brauchen Hilfe von einem Freund.",
@@ -372,6 +383,13 @@ SPRECHEN_TEIL1_TASKS = [
             "Essen für Helfer?",
             "Fahrzeug?",
         ],
+        "points_en": [
+            "When?",
+            "What to transport?",
+            "Who else is helping?",
+            "Food for the helpers?",
+            "A vehicle?",
+        ],
     },
 ]
 
@@ -380,6 +398,12 @@ SPRECHEN_TEIL2_TASKS = [
         "topic": "Haustiere",
         "en": "Pets",
         "keywords": ["Vorteile", "Nachteile", "persönliche Erfahrung", "Situation in Ihrem Land"],
+        "keywords_en": [
+            "Advantages",
+            "Disadvantages",
+            "Personal experience",
+            "The situation in your country",
+        ],
     },
     {
         "topic": "Sport",
@@ -389,6 +413,12 @@ SPRECHEN_TEIL2_TASKS = [
             "Welche Sportarten?",
             "persönliche Erfahrung",
             "Situation in Ihrem Land",
+        ],
+        "keywords_en": [
+            "Why it matters",
+            "Which sports?",
+            "Personal experience",
+            "The situation in your country",
         ],
     },
     {
@@ -400,15 +430,27 @@ SPRECHEN_TEIL2_TASKS = [
             "persönliche Erfahrung",
             "Situation in Ihrem Land",
         ],
+        "keywords_en": [
+            "Advantages",
+            "The best way?",
+            "Personal experience",
+            "The situation in your country",
+        ],
     },
     {
         "topic": "Stadt oder Land",
-        "en": "City or Countryside",
+        "en": "City or countryside",
         "keywords": [
             "Vorteile Stadt",
             "Vorteile Land",
             "persönliche Erfahrung",
             "Situation in Ihrem Land",
+        ],
+        "keywords_en": [
+            "Advantages of the city",
+            "Advantages of the countryside",
+            "Personal experience",
+            "The situation in your country",
         ],
     },
 ]
