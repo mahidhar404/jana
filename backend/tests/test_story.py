@@ -247,3 +247,28 @@ def test_speak_options_use_the_days_word_and_the_scene_names_its_ending(
     assert spoken["turn"]["en"]
     assert spoken["turn"]["provenance"] == story.CHOICE
     assert options[0]["de"] not in {item["de"] for item in spoken["options"]}
+
+
+@pytest.mark.parametrize(
+    ("lemma", "gloss", "expected"),
+    [
+        # A weak or adjectival masculine noun is not its lemma in the accusative.
+        ("der Bekannte", "acquaintance", {"Wo ist der Bekannte?", "Ist das der Bekannte?"}),
+        ("der Kollege", "colleague", {"Wo ist der Kollege?", "Ist das der Kollege?"}),
+        (
+            "die Ankunft",
+            "arrival",
+            {"Wo ist die Ankunft?", "Ich möchte die Ankunft.", "Haben Sie die Ankunft?"},
+        ),
+        ("ankommen", "to arrive", {"Ich möchte ankommen."}),
+        ("sich freuen", "to be happy", {"Ich möchte mich freuen."}),
+        ("schwierig", "difficult", set()),  # an adjective has no safe frame
+        ("Eltern", "parents", set()),  # plural-only: "Wo ist die Eltern?" is wrong
+    ],
+)
+def test_option_frames_are_grammatical_for_the_word_they_get(
+    lemma: str, gloss: str, expected: set[str]
+) -> None:
+    frames = story._option_frames(lemma, gloss, 0)
+    assert {de for de, _ in frames} == expected
+    assert not any(" to to " in f" {en} " for _, en in frames)

@@ -504,7 +504,7 @@ OPTION_COUNT = 3
 # The last few of his turns are when the scene lands the ending.
 ENDING_TURNS = 3
 CHOICE = "choice"
-_ACCUSATIVE = {"der": "den", "die": "die", "das": "das"}
+_ARTICLES = frozenset({"der", "die", "das"})
 
 
 def _next_ord(conn: sqlite3.Connection, day_number: int) -> int:
@@ -814,25 +814,45 @@ def _option_frames(lemma: str, gloss: str, beat: int) -> list[tuple[str, str]]:
     """Short lines that can only be said by using the target word.
 
     The frames are function words plus that one word, so the vocabulary check
-    can refuse a line instead of the learner seeing broken German.
+    can refuse a line instead of the learner seeing broken German. The check
+    knows words, not grammar, so a frame is offered only where its grammar
+    holds for every word it can receive:
+
+    - der: nominative only. The accusative is not the lemma for weak and
+      adjectival nouns ("den Kollegen", "den Bekannten"), and "den Bekannte"
+      would be taught as correct.
+    - die and das: the accusative singular is the lemma, so "möchte" and
+      "haben" frames are safe. A noun with no article is plural-only ("Eltern")
+      and gets none.
+    - a verb (its gloss starts with "to"): "Ich möchte" plus the whole lemma,
+      "sich" as "mich".
+    - anything else, an adjective or an adverb: no frame. A missing option is
+      a slower turn; a wrong one is an error he learns.
     """
     parts = [part for part in lemma.split() if part]
-    gender = parts[0].casefold() if parts and parts[0].casefold() in _ACCUSATIVE else ""
+    gender = parts[0].casefold() if parts and parts[0].casefold() in _ARTICLES else ""
     head = parts[-1] if parts else lemma
     nice = "" if not gloss or gloss.startswith("[") else gloss.strip()
     shown = nice or head
-    if gender:
+    if gender == "der":
+        frames = [
+            (f"Wo ist der {head}?", f"Where is the {shown}?"),
+            (f"Ist das der {head}?", f"Is that the {shown}?"),
+        ]
+    elif gender:
         frames = [
             (f"Wo ist {gender} {head}?", f"Where is the {shown}?"),
-            (f"Ich möchte {_ACCUSATIVE[gender]} {head}.", f"I would like the {shown}."),
-            (f"Haben Sie {_ACCUSATIVE[gender]} {head}?", f"Do you have the {shown}?"),
+            (f"Ich möchte {gender} {head}.", f"I would like the {shown}."),
+            (f"Haben Sie {gender} {head}?", f"Do you have the {shown}?"),
         ]
-        start = beat % len(frames)
-        return frames[start:] + frames[:start]
-    return [
-        (f"Ich möchte {head}.", f"I would like to {shown}."),
-        (f"Und {head}?", f"And {shown}?"),
-    ]
+    elif nice.casefold().startswith("to "):
+        verb = " ".join("mich" if part == "sich" else part for part in parts)
+        meaning = nice[3:].split("/")[0].strip()
+        return [(f"Ich möchte {verb}.", f"I would like to {meaning}.")]
+    else:
+        return []
+    start = beat % len(frames)
+    return frames[start:] + frames[:start]
 
 
 class _OptionList:
