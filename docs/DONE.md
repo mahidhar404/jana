@@ -37,6 +37,7 @@ Episode / Codex / Exam / Me screens.
   splits and scores higher).
 - Read it with `uv run python -m backend.storyline export` → `context/story.md`.
 - Improve any range later with `uv run python -m backend.storyline improve --from N --to M`.
+- Latest `improve` pass (4 Dec): mean 0.8096 (was 0.8069). Days 6, 36, 3, 35 replaced; weakest now 37, 2, 44, 1, 29.
 
 ## Screens on the new store
 
