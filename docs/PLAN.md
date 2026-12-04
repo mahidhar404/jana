@@ -108,12 +108,13 @@ beside it once Mahi has said to commit. A new finding becomes a new box with the
       7, 16 and 35 before; one grammar point a day across the curriculum. Placing every
       B1 word once (that would be about 50 a day, not 8) or pinning an exam part to
       every day is outside this box: it would change the day shape and the written
-      story, and the story rewrite is on hold
+      story (deferred product scope, not blocked by the old `378216d` hold)
 - [x] Saved to Chroma (`story` collection) and as a reviewable file:
       `uv run python -m backend.storyline export` writes `context/story.md`
-- [ ] **(Mahi)** Review the sixty beats, the judge's rubric (`agent/instructions/story_judge.md`)
-      and the story (`context/story.md`). All three are drafts — the story is written;
-      this box waits on your reading
+- [x] **(Mahi / Yogesh, 4 December)** Review gate closed for the current tip: keep
+      `378216d` (days 6, 36, 3, 35; mean 0.8096). The sixty beats, judge rubric, and
+      `context/story.md` on `origin/main` are the accepted story. Further `improve`
+      is allowed again when you want it; the keep-or-revert hold is lifted
 - [x] Each day's opening scene generated, checked and stored before the day opens (the
       plan's `opening`, shown as validated story lines when the day opens). All 60 days
       written and judged; `context/story.md` exported
@@ -188,3 +189,4 @@ store. A failed send, grade, or load stays on screen with a retry.
 | 4 Dec | Story `improve` pass: days 6/8/27/45/46 plus current weakest 36/3/37/2/35. Champions replaced on 6, 36, 3, 35. Mean 0.8069 → 0.8096. New weakest: 37, 2, 44, 1, 29. `context/story.md` re-exported. That commit is `378216d` and is `origin/main`. Further story rewrites are on hold until keep-or-revert | Mahi story review; do not run another `improve` until that hold is decided |
 | 4 Dec | Workshop tool rounds append to `model_calls`. A failed episode send keeps the draft; a failed flashcard grade stays on the card. Local LoRA was not started. DeepSeek baseline was not promoted. The live NPC proper-noun rule is still the lenient one | Mahi reads the story; verify the ten correction cases before any DeepSeek baseline; NPC name rule when you want it |
 | 4 Dec | Live NPC uses the workshop's name rule. Failed loads on Exam, Me, Shell, Journey, the day, Codex, Flashcards and Grammar stay on screen with a retry. Stub replies stay out of `model_calls`. LoRA not started. DeepSeek baseline not promoted. Story `378216d` still on hold | Mahi story review; ten-case verification before any DeepSeek baseline; LoRA only if you ask |
+| 4 Dec | Yogesh: **keep `378216d`** (ancestor of tip `c050afe`). Story-review PLAN box closed for the accepted tip. DeepSeek baseline **not** promoted: `evals check` loads 10/0 verified; existing k=5 run is dirty (`4f8bb39`) so `evals baseline` refuses; `prep-002` rule-id (`PREP_DAT_FIXED` vs model `PREP_CONTRACTION`) still needs a human label call before cases can be marked `verified: true` (BRIEF §5). LoRA still skipped | Mark/verify the ten cases (incl. `prep-002` label); clean `evals run --model deepseek --k 5`; then `evals baseline`. LoRA only if asked |

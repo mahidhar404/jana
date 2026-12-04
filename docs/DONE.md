@@ -55,23 +55,26 @@ Episode / Codex / Exam / Me screens.
 
 These are not incomplete code — they need your judgement:
 
-1. **Read** `context/story.md`, the spine in `backend/storyplan.py`, and the
-   rubric in `agent/instructions/story_judge.md`. Change anything that feels wrong
-   and rerun `improve` on those days.
+1. **Story.** Kept `378216d` (Yogesh, 4 December). It is on `origin/main`. The
+   PLAN story-review box is closed for that tip. Rerun `improve` only when you
+   want further edits.
 2. **Fine-tuning.** Local LoRA was stopped because it pinned the GPU. When you
    want an adapter: cloud GPU, or leave Gemma untrained. The gate will only keep
-   an adapter that matches the base on the correction evals.
-3. **Eval cases.** All ten correction cases are still drafts. Verify them before
-   trusting a baseline. The DeepSeek k=5 run from 4 December 2026 is
-   `evals/runs/2026-12-04T104943+0000-deepseek-deepseek-chat.json` (markdown
-   beside it). Unverified pass rate 96% (48/50), schema validity 100%, mean
-   latency 891 ms. `uv run -m evals gate` on that file exits 1: no baseline
-   for `deepseek:deepseek-chat`. The committed baseline remains
-   `evals/baselines/ollama-gemma4-12b-mlx.json`. This run was dirty
-   (`4f8bb39`), so `evals baseline` would refuse it. `TOLERANCE` in
-   `evals/gate.py` is still 0.05. A later clean run is
-   `uv run -m evals run --model deepseek --k 5`.
-4. **Open questions** in `docs/STATUS.md` (exam date, `OTHER` rule, `prep-002`).
+   an adapter that matches the base on the correction evals. Still skipped.
+3. **Eval cases / DeepSeek baseline.** Still blocked on human verification.
+   Automation on 4 December: `uv run -m evals check` → 10 cases, 0 verified;
+   existing DeepSeek k=5 run
+   `evals/runs/2026-12-04T104943+0000-deepseek-deepseek-chat.json` is 96%
+   unverified pass (48/50), schema 100%, mean latency 891 ms, but **dirty**
+   (`4f8bb39`) so `evals baseline` refuses; both misses are `prep-002` (German
+   `Ich gehe zur Schule.` accepted, rule tagged `PREP_CONTRACTION` vs case
+   `PREP_DAT_FIXED`). BRIEF §5: unverified cases are not a regression gate.
+   After cases are `verified: true` (and `prep-002` labelled), run
+   `uv run -m evals run --model deepseek --k 5` on a clean tree, then
+   `uv run -m evals baseline …`. Committed baseline remains
+   `evals/baselines/ollama-gemma4-12b-mlx.json`.
+4. **Open questions** in `docs/STATUS.md` (exam date, `OTHER` rule, `prep-002`
+   label, scorer ownership).
 
 ## How to run it
 
@@ -112,11 +115,11 @@ no LoRA, no DeepSeek promotion, story `378216d` unchanged):
 ## What deliberately was not done
 
 - Restarting LoRA training on this Mac. Mahi stopped it; this pass did not start it.
-- Promoting the DeepSeek correction run. The ten cases are still unverified.
-- Another story `improve`. `378216d` is on main and is waiting on keep-or-revert.
+- Promoting the DeepSeek correction run. The ten cases are still unverified and
+  the measured run is dirty; see above.
 - Placing all 2,988 B1 words into the sixty days, or an exam part on every day.
-  The allocator is eight new words a day. Changing that rewrites the story,
-  which is on hold.
+  The allocator is eight new words a day. Changing that rewrites the story
+  (deferred product scope).
 - Re-banking exercises so `reference_answer` is filled. The dataset builder
   already skips empty rows. That waits on new exercises, not on a missing check.
 - Publishing adapters trained on purchased course audio.

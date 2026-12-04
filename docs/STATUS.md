@@ -52,13 +52,11 @@ Ignored, and not to be committed: `.env`, `data/chroma/`, `data/models/`,
 
 The spine is code (`backend/storyplan.py`). The bible and the days are DeepSeek's,
 kept only when the vocabulary check passes and the judge prefers the new version.
-Day titles go through that same check. Mahi has not reviewed the story yet.
-
-`origin/main` includes `378216d` (days 6, 36, 3 and 35 replaced; mean 0.8069 →
-0.8096). Day 6 in `context/story.md` is score 0.775, version 3. That commit is
-on hold for keep-or-revert. Do not run another `improve` or edit the story
-until that decision is made. The working tree does not carry a second,
-uncommitted copy of day 6.
+Day titles go through that same check. **Keep `378216d`** (Yogesh, 4 December):
+days 6, 36, 3 and 35 replaced; mean 0.8069 → 0.8096; day 6 in `context/story.md`
+is score 0.775, version 3. That commit is an ancestor of current `origin/main`
+and is the accepted story tip for review. The keep-or-revert hold is lifted;
+further `improve` is allowed when asked.
 
 ## The evals
 
@@ -120,11 +118,14 @@ The pre-reset SQLite file, if kept, is
 
 ## Open now
 
-- **(Mahi)** Read the sixty beats, `agent/instructions/story_judge.md`, and
-  `context/story.md`. The story is a draft until you do. `378216d` stays until
-  you say keep or revert; no further story rewrite until then.
-- The ten correction cases are unverified. Do not promote the DeepSeek run
-  until they are.
+- Story keep/`378216d` and the story-review PLAN box are closed (Yogesh,
+  4 December). Tip includes that commit.
+- The ten correction cases are still `verified: false`. Do not promote a
+  DeepSeek baseline until they are marked verified (BRIEF §5). The existing
+  k=5 run is also dirty (`4f8bb39`), so `evals baseline` refuses it until a
+  clean rerun after verification. Automation today: `evals check` →
+  `grammar_core.jsonl: 10 cases, 0 verified`; both DeepSeek failures are
+  `prep-002` sentence OK, rule id `PREP_CONTRACTION` vs case `PREP_DAT_FIXED`.
 - Local LoRA stays stopped. It was not started in this pass.
 
 ## Open questions for Mahi
