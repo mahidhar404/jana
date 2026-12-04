@@ -101,6 +101,7 @@ export const copy = {
     placeholder: "Say something — English or German",
     hint: "Pick a line to use today's word, or type your own. English is translated; German is corrected.",
     choices: "Ways through the scene",
+    targets: "Today's words",
     listening: "Listening…",
     thinking: "Thinking…",
     theirTurn: "Tap to hear their reply",

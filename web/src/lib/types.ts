@@ -65,6 +65,12 @@ export interface SpeakOption {
   target: string;
 }
 
+/** German with the English a beginner needs under it. */
+export interface BilingualLine {
+  de: string;
+  en: string;
+}
+
 export interface StoryTurn {
   speaker: "npc" | "learner";
   de: string;
@@ -97,6 +103,8 @@ export interface Story {
   cliffhanger: string;
   /** Lines that walk the scene and use today's words. */
   options?: SpeakOption[];
+  /** The day's words with their English, from the story plan. */
+  targets?: BilingualLine[];
 }
 
 export interface SpeakResult {

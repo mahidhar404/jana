@@ -446,6 +446,7 @@ def story_today(conn: Db, day: int | None = None) -> dict[str, Any]:
         "mission": plan.get("main_mission_en", ""),
         "side_missions": plan.get("side_missions", []),
         "title_en": plan.get("title_en", ""),
+        "targets": story.episode_targets(plan),
         # The ending is the reward for finishing the day; not shown before.
         "cliffhanger": plan.get("cliffhanger_en", "") if episode.complete else "",
         "day_number": episode.day_number,

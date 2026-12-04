@@ -329,6 +329,23 @@ def _next_unopened(conn: sqlite3.Connection) -> int | None:
     return None
 
 
+def episode_targets(plan: dict[str, Any] | None) -> list[dict[str, str]]:
+    """The day's words with their English, for the episode screen.
+
+    A placeholder gloss (`[…]`) is not English a learner can use, so that word
+    is left out rather than shown with brackets.
+    """
+    targets: list[dict[str, str]] = []
+    for word in (plan or {}).get("_targets") or []:
+        if not isinstance(word, dict):
+            continue
+        de = str(word.get("lemma") or "").strip()
+        en = str(word.get("gloss") or "").strip()
+        if de and en and not en.startswith("["):
+            targets.append({"de": de, "en": en})
+    return targets
+
+
 def open_day(conn: sqlite3.Connection, day_number: int | None = None) -> Day:
     """Today's episode, opened with its planned scene if it does not exist yet."""
     if day_number is not None and not 1 <= day_number <= storyplan.DAYS:

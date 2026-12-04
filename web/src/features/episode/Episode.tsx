@@ -169,6 +169,16 @@ export function Episode({ day }: { day: number }) {
           <div className="composer__bar"><i style={{ width: `${progress}%` }} /></div>
           <span>{copy.episode.turnOf(story.turns_used, story.turns_target)}</span>
         </div>
+        {(story.targets ?? []).length > 0 ? (
+          <ul className="composer__targets" aria-label={copy.episode.targets}>
+            {(story.targets ?? []).map((target) => (
+              <li key={target.de}>
+                <span className="opt__de">{target.de}</span>
+                <span className="opt__en">{target.en}</span>
+              </li>
+            ))}
+          </ul>
+        ) : null}
         {story.complete ? (
           <div className="composer__row">
             <p className="composer__hint" style={{ flex: 1 }}>
