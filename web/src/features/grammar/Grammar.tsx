@@ -189,7 +189,7 @@ function Exercise({
     const [before, after] = sentence.split("___");
     return (
       <div className="gex">
-        <p className="de">
+        <p className="de" lang="de">
           {before}
           <input className="gap" value={answer} disabled={Boolean(result)}
                  placeholder="…" onChange={(e) => setAnswer(e.target.value)} />

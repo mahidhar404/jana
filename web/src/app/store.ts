@@ -12,12 +12,15 @@ import type { ActivityKind, Story } from "@/lib/types";
 
 export type { ActivityKind };
 
+/** Which Codex list to open. Days is the story review; the others are the collection. */
+export type CodexFocus = "days" | "people" | "places" | "words" | "grammar";
+
 export type Route =
   | { name: "journey" }
   | { name: "day"; day: number }
   | { name: "episode"; day: number }
   | { name: "activity"; day: number; kind: ActivityKind }
-  | { name: "codex" }
+  | { name: "codex"; focus?: CodexFocus; day?: number }
   | { name: "exam" }
   | { name: "me" };
 

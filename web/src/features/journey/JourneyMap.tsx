@@ -34,6 +34,10 @@ export function JourneyMap({ journey }: { journey: Journey | null }) {
           {copy.journey.wordsToGo(journey.words_to_b1)}
           {journey.due_today ? ` · ${copy.status.due(journey.due_today)}` : ""}
         </p>
+        <button type="button" className="btn btn--ghost btn--quiet"
+                onClick={() => go({ name: "codex", focus: "days" })}>
+          {copy.journey.reviewStory}
+        </button>
       </header>
 
       {journey.acts.map((act) => (

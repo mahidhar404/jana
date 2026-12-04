@@ -35,12 +35,14 @@ export function Me() {
         <h1 className="reise__title">{copy.me.daysLeft(days)}</h1>
         <p className="muted">{copy.me.examDate}: {stats.exam_date}</p>
       </header>
+      {stats.due === 0 ? <p className="me__note">{copy.me.nothingDue}</p> : null}
       <div className="scoregrid">
         <Stat n={stats.due} label={copy.me.dueNow} />
         <Stat n={stats.attempts} label={copy.me.answered} />
         <Stat n={stats.tracked} label={copy.me.tracked} />
         <Stat n={stats.strong_on_exam_day} label={copy.me.forecast} />
       </div>
+      <p className="me__note">{copy.me.forecastNote}</p>
       {healthFailed ? <LoadFailed onRetry={retry} /> : health ? (
         <div className="panel" style={{ marginTop: 24 }}>
           <p className="gmap__title">{copy.me.models}</p>

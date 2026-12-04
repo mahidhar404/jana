@@ -18,7 +18,8 @@ export function Exam({ day }: { day?: number }) {
     <div className="examhub">
       <header className="rack__head">
         <p className="reise__kicker">{copy.exam.title}</p>
-        <h1 className="reise__title">{copy.exam.passMark}</h1>
+        <h1 className="reise__title">{copy.exam.modulesTitle}</h1>
+        <p className="sub"><b>{copy.exam.passMark}.</b> {copy.exam.lead}</p>
       </header>
       <div className="teiltabs">
         {MODULES.map((m) => (

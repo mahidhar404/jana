@@ -48,6 +48,7 @@ export const copy = {
     /** One line on the map: what a day is for. */
     lead: "Speak today's mission, then practice the words it taught.",
     checkpointHint: "Exam format, real timing",
+    reviewStory: "Review the story",
   },
 
   activities: {
@@ -119,6 +120,7 @@ export const copy = {
 
   codex: {
     title: "Codex",
+    days: "Days",
     words: "Words",
     grammar: "Grammar",
     people: "People",
@@ -127,15 +129,33 @@ export const copy = {
     cast: "Cast",
     locations: "Locations",
     day: (n: number) => `Day ${n}`,
+    daySpan: (from: number, to: number) => `Days ${from}–${to}`,
     unwrittenDay: "Still ahead",
     stableFor: (days: number) =>
       days >= 1 ? `Stable for ${Math.round(days)} days` : "Learning",
     neverSeen: "Not met yet",
     unwritten: "Nothing from the story is here yet.",
+    buildHint: "uv run python -m backend.storyline build",
     new: "Just met",
     collected: (have: number, total: number) => `${have} of ${total} words met`,
+    writtenOf: (have: number, total: number) => `${have} of ${total} written`,
+    met: (have: number, total: number) => `${have} of ${total} met`,
+    started: (have: number, total: number) => `${have} of ${total} started`,
     tapToHear: "Tap to hear",
     fromDay: (n: number) => `First met on day ${n}`,
+    listedFor: (n: number) => `Listed on day ${n}`,
+    search: "Find",
+    searchHint: "Day, person, place, or word",
+    noMatch: "Nothing matches.",
+    showing: (n: number) => (n === 1 ? "1 day" : `${n} days`),
+    pickDay: "Choose a day to read who is there.",
+    ahead: "Still ahead on the journey. The episode opens on its day.",
+    openDay: "Open this day",
+    appearsOn: "Also on",
+    wordsEmpty: "No words yet. They arrive with the episode.",
+    grammarEmpty: "No grammar points yet.",
+    noOneListed: "No one is listed.",
+    noPlaceListed: "No place is listed.",
   },
 
   vocab: {
@@ -159,6 +179,8 @@ export const copy = {
 
   exam: {
     title: "Exam",
+    modulesTitle: "Four modules",
+    lead: "Each module is marked out of 100, and a module passes on its own.",
     checkpoint: "Checkpoint",
     check: "Check",
     correct: "Correct",
@@ -226,7 +248,8 @@ export const copy = {
   },
 
   me: {
-    title: "You",
+    title: "Me",
+    forecastNote: "Still holding can fall. It is a forecast for the exam date, not a score you keep.",
     dueNow: "Due right now",
     answered: "Answered",
     tracked: "Words with a memory",

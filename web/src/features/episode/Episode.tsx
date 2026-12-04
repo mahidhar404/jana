@@ -4,6 +4,7 @@ import { api } from "@/lib/api";
 import { copy } from "@/lib/copy";
 import { canListen, listen, say, stopSpeaking } from "@/lib/speech";
 import type { SpeakResult, Story, StoryTurn } from "@/lib/types";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { Loading } from "@/ui/Loading";
 import { isUnchecked } from "./checked";
 import { Episode3D } from "./Episode3D";
@@ -30,6 +31,7 @@ export function Episode({ day }: { day: number }) {
   const [listening, setListening] = useState(false);
   const [pending, setPending] = useState<SpeakResult | null>(null);
   const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
   const recog = useRef<ReturnType<typeof listen>>(null);
 
@@ -50,7 +52,7 @@ export function Episode({ day }: { day: number }) {
       if (last >= 0) await play(data.turns[last]!, last);
     }).catch(() => live && setFailed(true));
     return () => { live = false; stopSpeaking(); };
-  }, [day, play]);
+  }, [day, play, attempt]);
 
   const send = async (text?: string) => {
     const said = (text ?? draft).trim();
@@ -115,9 +117,11 @@ export function Episode({ day }: { day: number }) {
     if (recog.current) setListening(true);
   };
 
-  if (!story) return failed ? (
-    <div className="panel center"><p>{copy.status.failed}</p></div>
-  ) : <Loading />;
+  if (!story) {
+    return failed
+      ? <LoadFailed onRetry={() => { setFailed(false); setAttempt((n) => n + 1); }} />
+      : <Loading />;
+  }
 
   const progress = Math.min(100, (story.turns_used / story.turns_target) * 100);
   const awaiting = !busy && !pending;
