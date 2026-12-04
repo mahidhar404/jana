@@ -47,19 +47,34 @@ def record(
         return [a for a in attempts if a.case_id in ids]
 
     by_id = {c.id: c for c in cases}
-    failures = [
-        {
-            "case": a.case_id,
-            "verified": by_id[a.case_id].verified,
-            "rule_id": by_id[a.case_id].rule_id,
-            "input": by_id[a.case_id].input,
-            "expected": by_id[a.case_id].expected_corrected,
-            "actual": a.output.model_dump() if a.output else None,
-            "error": a.error,
-        }
-        for a in attempts
-        if not judge(by_id[a.case_id], a).passed
-    ]
+    failures = []
+    for attempt in attempts:
+        verdict = judge(by_id[attempt.case_id], attempt)
+        if verdict.passed:
+            continue
+        # A reply that did not parse failed the schema. The other three checks
+        # are not false in their own right; they were never reached.
+        failed_checks = (
+            ["schema_valid"]
+            if not verdict.schema_valid
+            else [
+                name
+                for name in ("detected_right", "corrected_right", "rule_right")
+                if not getattr(verdict, name)
+            ]
+        )
+        failures.append(
+            {
+                "case": attempt.case_id,
+                "verified": by_id[attempt.case_id].verified,
+                "rule_id": by_id[attempt.case_id].rule_id,
+                "input": by_id[attempt.case_id].input,
+                "expected": by_id[attempt.case_id].expected_corrected,
+                "actual": attempt.output.model_dump() if attempt.output else None,
+                "error": attempt.error,
+                "failed_checks": failed_checks,
+            }
+        )
     instruction = instructions.load("correction")
     return {
         "meta": {
@@ -132,9 +147,11 @@ def markdown(run: dict[str, Any]) -> str:
     for f in run["failures"]:
         actual = f["actual"]["corrected_sentence"] if f["actual"] else f"error: {f['error']}"
         rules = ", ".join(e["rule_id"] for e in f["actual"]["errors"]) if f["actual"] else ""
+        missed = ", ".join(f.get("failed_checks") or [])
         lines.append(
             f"- **{f['case']}** ({f['rule_id']}{'' if f['verified'] else ', unverified'}) "
             f"`{f['input']}` → expected {f['expected']}, got `{actual}`"
             + (f" [{rules}]" if rules else "")
+            + (f" — failed {missed}" if missed else "")
         )
     return "\n".join(lines) + "\n"

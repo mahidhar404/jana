@@ -149,26 +149,41 @@ def run[T: BaseModel](
             max_tokens=6000,
         )
         result.add(turn.generation)
-        trace.record(
-            trace.Call(
-                job.schema.__name__,
-                turn.generation,
-                job.brief,
-                attempts=round_,
-                error=turn.generation.error,
+
+        def _trace(
+            passed: bool | None,
+            generation: Generation = turn.generation,
+            attempt: int = round_,
+        ) -> None:
+            # `passed` is whether this round's submission was accepted. A research
+            # round has no submission, so it stays None; recording it as a pass
+            # would train on unchecked drafts.
+            trace.record(
+                trace.Call(
+                    job.schema.__name__,
+                    generation,
+                    job.brief,
+                    passed=passed,
+                    attempts=attempt,
+                    error=generation.error,
+                )
             )
-        )
+
         if turn.generation.error and not turn.calls:
+            _trace(False)
             result.error = turn.generation.error
             return result
         messages.append(turn.message)
         if not turn.calls:
+            _trace(None)
             messages.append(
                 {"role": "user", "content": "Use the tools if you need to, then call `submit`."}
             )
             continue
+        submitted = False
         for call in turn.calls:
             if call.name == "submit":
+                submitted = True
                 answer, accepted = _submit(call.arguments, job)
                 left = max_rounds - round_
                 if accepted is None:
@@ -187,7 +202,9 @@ def run[T: BaseModel](
             messages.append({"role": "tool", "tool_call_id": call.id, "content": answer})
             if accepted is not None:
                 result.output = accepted
+                _trace(True)
                 return result
+        _trace(False if submitted else None)
     result.error = f"no accepted submission in {max_rounds} rounds"
     return result
 

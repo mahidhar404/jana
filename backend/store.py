@@ -67,6 +67,12 @@ BATCH = 1000
 # process is enough: one process writes to the learner's log.
 _APPEND_LOCK = threading.Lock()
 
+# Judge prompts on the stored sixty days are 11,905–16,094 characters. A cap of
+# 8,000 kept the instruction and dropped the day, so the row was neither a trace
+# nor training data. 48,000 holds a judge prompt and a comparison of two rendered
+# days, and still stops a runaway prompt.
+MODEL_CALL_TEXT_LIMIT = 48_000
+
 Embedder = Callable[[list[str]], Sequence[Sequence[float]]]
 
 
@@ -209,8 +215,8 @@ def append_model_call(call: ModelCall, embedder: Embedder = default_embedder) ->
                         "task": call.task,
                         "model": call.model,
                         "provider": call.provider,
-                        "prompt": call.prompt[:8000],
-                        "output": call.output[:8000],
+                        "prompt": call.prompt[:MODEL_CALL_TEXT_LIMIT],
+                        "output": call.output[:MODEL_CALL_TEXT_LIMIT],
                         "passed": "" if call.passed is None else call.passed,
                         "attempts": call.attempts,
                         "error": call.error or "",

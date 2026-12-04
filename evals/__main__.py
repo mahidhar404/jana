@@ -15,7 +15,7 @@ import re
 import sys
 from pathlib import Path
 
-from agent import models
+from agent import instructions, models
 from evals import cases as case_files
 from evals import gate, report, runner
 
@@ -59,6 +59,16 @@ def baseline(args: argparse.Namespace) -> int:
         # A baseline must be traceable to the code that earned it.
         print("refused: that run measured uncommitted changes; commit, rerun, then baseline")
         return 1
+    recorded = record["meta"]["instruction"]
+    current = instructions.load(recorded["name"])
+    if recorded["sha"] != current.sha:
+        # The run's hash is the wording that was scored. Baselining it after the
+        # file changed would make the gate compare a new prompt to an old score.
+        print(
+            f"refused: that run measured instruction {recorded['name']} {recorded['sha']}; "
+            f"the file is {current.sha}. Rerun, then baseline."
+        )
+        return 1
     BASELINES.mkdir(exist_ok=True)
     target = BASELINES / f"{_slug(record['meta']['model'])}.json"
     target.write_text(json.dumps(record, indent=2, ensure_ascii=False))
@@ -70,7 +80,12 @@ def gate_command(args: argparse.Namespace) -> int:
     record = json.loads(Path(args.run).read_text())
     target = BASELINES / f"{_slug(record['meta']['model'])}.json"
     if not target.exists():
-        print(f"no baseline for {record['meta']['model']} at {target.name}")
+        # The filename is the model string of the run. The committed Gemma file is
+        # still named for the Ollama client (`ollama-gemma4-12b-mlx`); a run through
+        # mlx_lm.server does not open it, and must not be scored against it silently.
+        present = sorted(path.name for path in BASELINES.glob("*.json"))
+        extra = f" Committed baselines: {', '.join(present)}." if present else ""
+        print(f"no baseline for {record['meta']['model']} at {target.name}.{extra}")
         return 1
     result = gate.check(record, json.loads(target.read_text()))
     print("\n".join(result.lines))

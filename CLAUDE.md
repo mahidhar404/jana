@@ -10,7 +10,7 @@
 npm run dev                                     # the app on http://127.0.0.1:8420
 npm run check                                   # every check; the pre-commit hook runs it too
 uv run pytest backend/tests/test_story.py --no-cov   # one file while working
-uv run -m evals run --model ollama --k 5        # the correction evals
+uv run -m evals run --model gemma --k 5         # the correction evals; or --model deepseek
 ```
 
 FastAPI serves the **built** web app from `backend/static/app/`. A change in `web/src/`

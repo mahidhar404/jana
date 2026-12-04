@@ -5,7 +5,7 @@ from __future__ import annotations
 
 from pydantic import BaseModel
 
-from agent import storyteller
+from agent import storyteller, trace
 from agent.stub import StubModel
 
 
@@ -38,6 +38,25 @@ def test_it_researches_then_submits_and_stops() -> None:
     # The tool's answer went back to the model before it submitted.
     tool_messages = [m for m in stub.tool_calls[1] if m["role"] == "tool"]
     assert "Bahnhof" in tool_messages[0]["content"]
+
+
+def test_each_round_records_whether_the_submission_was_accepted() -> None:
+    seen: list[dict] = []
+    trace.set_recorder(seen.append)
+    stub = StubModel(
+        tool_replies=[
+            [("lookup", {"query": "station"})],
+            [("submit", {"text": "Die Eisenbahnverkehrsordnung."})],
+            [("submit", {"text": "Der Zug."})],
+        ]
+    )
+
+    def validate(note: Note) -> str | None:
+        return "too hard" if "Eisenbahn" in note.text else None
+
+    run = storyteller.run(stub, job(validate), [lookup_tool([])])
+    assert run.output == Note(text="Der Zug.")
+    assert [row["passed"] for row in seen] == [None, False, True]
 
 
 def test_a_refused_submission_is_explained_and_revised() -> None:
