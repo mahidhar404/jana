@@ -89,7 +89,7 @@ committed.
 
 Re-run on 4 December 2026 at `e6738fb` (title_de lexicon gate + ship review):
 
-- `npm run check`: ruff format/check clean, pyright 0 errors, **326 passed**, coverage **83.79%** (≥80%).
+- `npm run check`: ruff format/check clean, pyright 0 errors, **326 passed**, coverage **83.74%** (≥80%).
 - Web: `tsc --noEmit` and Vite build into `backend/static/app/`.
 - Lefthook refuses a commit that skips the checks.
 

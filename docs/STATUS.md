@@ -103,7 +103,7 @@ The pre-reset SQLite file, if kept, is
 - **Agent.** DeepSeek and Gemma only, schemas, instruction files, a stub model.
   The backend reaches them only through `backend/agent_service.py`. The story
   agent (`agent/storyteller.py`) researches with tools, then submits.
-- **Checks.** ruff and pyright are clean. 326 tests pass, coverage 83.79%,
+- **Checks.** ruff and pyright are clean. 326 tests pass, coverage 83.74%,
   nothing excluded. The web app type-checks and builds. Lefthook runs `npm run
   check` before every commit.
 - **Answers stay on the server** for typed questions: session questions, the
