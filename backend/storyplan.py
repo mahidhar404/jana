@@ -186,15 +186,22 @@ def first_days() -> dict[str, int]:
 
     The bible's `first_day` is DeepSeek's intention; the days it then wrote are
     what the learner meets, and they win: the bible put Frau Schulz on day 2,
-    and day 1's opening is her line. Anyone not yet written keeps the bible's day.
+    and day 1's opening is her line. A written scene that comes later wins too:
+    an earlier bible day that never contains them is not a meeting. Anyone not
+    yet written keeps the bible's day.
     """
     seen = {c["id"]: c["first_day"] for c in cast().values()}
     seen |= {p["id"]: p["first_day"] for p in places().values()}
+    # Days are walked in order, so the first hit is the earliest written appearance.
+    appeared: dict[str, int] = {}
     for number, plan in sorted(all_days().items()):
         present = {*plan.get("cast_ids", []), plan.get("npc_id", ""), plan.get("place_id", "")}
         present |= {line["speaker"] for line in plan.get("opening", [])}
         for entity in present & seen.keys():
-            seen[entity] = min(seen[entity], number)
+            if entity not in appeared:
+                appeared[entity] = number
+    for entity, day in appeared.items():
+        seen[entity] = day
     return seen
 
 
