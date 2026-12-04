@@ -360,11 +360,22 @@ export interface CodexPlace {
   unlocked: boolean;
 }
 
+/** One of the sixty story days: who is there and where, when written. */
+export interface CodexDay {
+  day: number;
+  written: boolean;
+  title?: string;
+  place: string;
+  people: string[];
+}
+
 export interface Codex {
   words: CodexWord[];
   grammar: GrammarPoint[];
   people: CodexPerson[];
   places: CodexPlace[];
+  /** All sixty days: place + people for each written day. */
+  days: CodexDay[];
   collected_words: number;
   total_words: number;
 }

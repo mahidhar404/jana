@@ -118,6 +118,11 @@ export const copy = {
     grammar: "Grammar",
     people: "People",
     places: "Places",
+    byDay: "All 60 days",
+    cast: "Cast",
+    locations: "Locations",
+    day: (n: number) => `Day ${n}`,
+    unwrittenDay: "Not written yet",
     stableFor: (days: number) =>
       days >= 1 ? `${Math.round(days)}d stable` : "Learning",
     neverSeen: "Locked",

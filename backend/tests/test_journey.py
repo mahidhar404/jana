@@ -107,16 +107,15 @@ class TestJourneyMap(unittest.TestCase):
         with pytest.raises(ValueError, match="day 999"):
             journey.day_detail(_db(), 999)
 
-    def test_codex_people_are_locked_until_their_day(self) -> None:
+    def test_codex_people_unlock_when_their_day_is_written(self) -> None:
         story_fixtures.write_bible()
         book = journey.codex(_db())
         assert [p["id"] for p in book["people"]] == ["herr_krause", "lena", "tom"]
-        assert book["places"][0]["unlocked"]  # the airport, day 1, is today
-        later = [p for p in book["people"] if p["first_day"] > 1]
-        assert later
-        assert not any(p["unlocked"] for p in later)
-        # A locked person is a name and a role: what they are like is a spoiler.
-        assert all(p["about"] == "" for p in later)
+        # Bible alone is not enough: unlock when the day plan exists.
+        assert not any(p["unlocked"] for p in book["people"])
+        assert all(p["about"] == "" for p in book["people"])
+        assert len(book["days"]) == journey.TOTAL_DAYS
+        assert all(not d["written"] for d in book["days"])
 
     def test_someone_written_into_today_is_unlocked_before_the_bibles_day(self) -> None:
         # The bible puts Lena on day 3; the day writer brought her into day 1.
@@ -129,13 +128,19 @@ class TestJourneyMap(unittest.TestCase):
         assert lena["about"]
         market = next(p for p in book["places"] if p["id"] == "markt")
         assert market["unlocked"]
+        # Tom's first written day is not day 1, so he stays locked until that day exists.
         tom = next(p for p in book["people"] if p["id"] == "tom")
         assert not tom["unlocked"]
+        day1 = next(d for d in book["days"] if d["day"] == 1)
+        assert day1["written"]
+        assert day1["people"]
 
     def test_codex_is_empty_before_the_story_is_written(self) -> None:
         book = journey.codex(_db())
         assert book["people"] == []
         assert book["places"] == []
+        assert len(book["days"]) == journey.TOTAL_DAYS
+        assert all(not d["written"] for d in book["days"])
 
     def test_the_map_shows_todays_mission_and_hides_the_future(self) -> None:
         story_fixtures.write_bible()

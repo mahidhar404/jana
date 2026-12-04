@@ -273,15 +273,12 @@ def day_detail(conn: sqlite3.Connection, day: int) -> dict[str, Any]:
 def codex(conn: sqlite3.Connection) -> dict[str, Any]:
     """Everything the learner has met: words, grammar, people, places.
 
-    Locked entries stay visible. A greyed-out person on day 40 that you have
-    not met yet is a reason to keep walking; hiding them would make the codex
-    look empty on day 3, which is when a collection needs to feel like one.
+    People and places come from the story bible, plus a day-by-day list for
+    all sixty days once those days are written. A person or place unlocks when
+    their first written day exists in the story — not when the learner has
+    reached it — so the Codex can show the full cast and every day's scene
+    after `storyline build`, which is what reviewing the arc needs.
     """
-    opened = _opened(conn)
-    turns = {n: _learner_turns(conn, row["id"]) for n, row in opened.items()}
-    today = today_number(opened, turns)
-    unlocked_days = {n for n in range(1, today + 1)}
-
     words_rows = conn.execute(
         """SELECT i.lemma, i.gender, i.pos, i.sense_gloss_en AS en,
                   i.cefr_level, min(d.day_number) AS first_day,
@@ -313,27 +310,59 @@ def codex(conn: sqlite3.Connection) -> dict[str, Any]:
     # People and places are the story's cast, from the bible DeepSeek wrote. Until
     # the story has been written there are none, and the codex says so.
     first = storyplan.first_days()
+    written = set(storyplan.all_days())
+    people_by_id = storyplan.cast()
+    places_by_id = storyplan.places()
     people = [
         {
             "id": person["id"],
             "name": person["name"],
             "role": person["role_en"],
-            "about": person["description_en"] if first[person["id"]] in unlocked_days else "",
+            "about": person["description_en"] if first[person["id"]] in written else "",
             "first_day": first[person["id"]],
-            "unlocked": first[person["id"]] in unlocked_days,
+            "unlocked": first[person["id"]] in written,
         }
-        for person in sorted(storyplan.cast().values(), key=lambda c: first[c["id"]])
+        for person in sorted(people_by_id.values(), key=lambda c: first[c["id"]])
     ]
     places = [
         {
             "id": place["id"],
             "name": place["name_de"],
-            "about": place["description_en"] if first[place["id"]] in unlocked_days else "",
+            "about": place["description_en"] if first[place["id"]] in written else "",
             "first_day": first[place["id"]],
-            "unlocked": first[place["id"]] in unlocked_days,
+            "unlocked": first[place["id"]] in written,
         }
-        for place in sorted(storyplan.places().values(), key=lambda p: first[p["id"]])
+        for place in sorted(places_by_id.values(), key=lambda p: first[p["id"]])
     ]
+
+    # One row per day of the arc: who is there and where, once that day is written.
+    days: list[dict[str, Any]] = []
+    for n in range(1, TOTAL_DAYS + 1):
+        plan = storyplan.day_plan(n)
+        if plan is None:
+            days.append({"day": n, "written": False, "place": "", "people": []})
+            continue
+        place = places_by_id.get(str(plan.get("place_id") or ""), {})
+        raw_ids = [
+            *(plan.get("cast_ids") or []),
+            plan.get("npc_id") or "",
+            *(line.get("speaker") or "" for line in plan.get("opening") or []),
+        ]
+        cast_ids = list(dict.fromkeys(str(cid) for cid in raw_ids if cid))
+        names = [
+            people_by_id[cid]["name"]
+            for cid in cast_ids
+            if cid != "learner" and cid in people_by_id
+        ]
+        days.append(
+            {
+                "day": n,
+                "written": True,
+                "title": plan.get("title_de", ""),
+                "place": place.get("name_de", plan.get("place_id", "")),
+                "people": names,
+            }
+        )
 
     total_items = conn.execute("SELECT count(*) FROM item").fetchone()[0]
     collected = conn.execute(
@@ -347,6 +376,7 @@ def codex(conn: sqlite3.Connection) -> dict[str, Any]:
         "grammar": grammar_progress(conn),
         "people": people,
         "places": places,
+        "days": days,
         "collected_words": collected,
         "total_words": total_items,
     }

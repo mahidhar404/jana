@@ -1014,6 +1014,8 @@ h2{margin:0 0 var(--s1); font-family:var(--font-display);
 .codex__chip.g-der{border-left:3px solid var(--chakra)}
 .codex__chip.g-die{border-left:3px solid var(--rose)}
 .codex__chip.g-das{border-left:3px solid var(--jade)}
+.codex__section{font-family:var(--font-display); font-size:18px; margin:var(--s5) var(--s4) var(--s3)}
+.codex__days{margin-bottom:var(--s5)}
 .codex__list{list-style:none; padding:0; margin:0}
 .codex__list li{display:flex; flex-wrap:wrap; justify-content:space-between; gap:var(--s3);
   padding:12px 4px; border-bottom:1px solid var(--line)}
