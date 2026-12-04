@@ -59,6 +59,11 @@ class Scene:
     # The day's brief from the story plan: how this character behaves today, the
     # learner's mission, where the story is. Empty before the story is written.
     brief: str = ""
+    # Who is in the scene besides him, the written opening, and Sie or du.
+    cast: str = ""
+    opening: str = ""
+    address: str = ""
+    mission: str = ""
 
 
 def npc_line(client: ModelClient, check: Checker, scene: Scene, history: str) -> Answer[NpcLine]:
@@ -66,26 +71,34 @@ def npc_line(client: ModelClient, check: Checker, scene: Scene, history: str) ->
         setting=scene.setting,
         npc=scene.npc,
         theme=scene.theme,
-        brief=f"Today: {scene.brief}" if scene.brief else "",
-        vocabulary=(
-            f"Work these words in naturally if you can: {scene.vocabulary}"
-            if scene.vocabulary
-            else ""
-        ),
+        cast=scene.cast or "only you and him",
+        address=scene.address or "Use Sie until the scene has switched to du.",
+        brief=scene.brief,
+        vocabulary=scene.vocabulary,
     )
-    user = (
-        f"So far:\n{history}\n\nSay your next line."
-        if history
-        else "Open the scene. Greet him and ask him something."
-    )
-    prompt = Prompt(system, user, temperature=0.75, max_tokens=500)
+    blocks: list[str] = []
+    if scene.opening:
+        blocks.append(
+            "Opening of the scene (the start of the transcript, not a second conversation):\n"
+            + scene.opening
+        )
+    if history:
+        blocks.append(f"Everything said so far, in order:\n{history}\n\nSay your next line.")
+    else:
+        blocks.append("Open the scene. Greet him and ask him something about today's mission.")
+    prompt = Prompt(system, "\n\n".join(blocks), temperature=0.75, max_tokens=500)
     return ask_german(client, prompt, NpcLine, check, _spoken)
 
 
 def learner_line(
-    client: ModelClient, check: Checker, *, setting: str, npc: str, english: str
+    client: ModelClient, check: Checker, scene: Scene, english: str
 ) -> Answer[LearnerLine]:
-    system = instructions.load("render").render(setting=setting, npc=npc)
+    system = instructions.load("render").render(
+        setting=scene.setting,
+        npc=scene.npc,
+        address=scene.address or "Match the form of address already used in the scene.",
+        scene=scene.mission or "Stay inside the scene.",
+    )
     prompt = Prompt(system, f'He wants to say: "{english}"', temperature=0.75, max_tokens=500)
     return ask_german(client, prompt, LearnerLine, check, _spoken)
 

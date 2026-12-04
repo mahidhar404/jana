@@ -58,6 +58,13 @@ export interface Health {
 
 // --------------------------------------------------------------------- story
 
+export interface SpeakOption {
+  de: string;
+  en: string;
+  /** The day's target this line was built to make him say. Empty for a scripted beat. */
+  target: string;
+}
+
 export interface StoryTurn {
   speaker: "npc" | "learner";
   de: string;
@@ -88,6 +95,8 @@ export interface Story {
   side_missions: { title_en: string; task_en: string }[];
   /** How the day ends. Sent only once the day is complete. */
   cliffhanger: string;
+  /** Lines that walk the scene and use today's words. */
+  options?: SpeakOption[];
 }
 
 export interface SpeakResult {
@@ -97,6 +106,7 @@ export interface SpeakResult {
   turns_target: number;
   complete?: boolean;
   correction?: string;
+  options?: SpeakOption[];
 }
 
 // ---------------------------------------------------------------- vocabulary

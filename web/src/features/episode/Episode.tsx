@@ -65,6 +65,7 @@ export function Episode({ day }: { day: number }) {
         ...prev,
         turns: [...prev.turns, mine.turn],
         turns_used: mine.turns_used,
+        options: mine.options ?? prev.options,
       });
       const incoming = api.reply(day);
       await play(mine.turn, (story.turns.length));
@@ -85,6 +86,7 @@ export function Episode({ day }: { day: number }) {
       ...prev,
       turns: [...prev.turns, theirs.turn],
       complete: theirs.complete ?? prev.complete,
+      options: theirs.options ?? prev.options,
     });
     await play(theirs.turn, story.turns.length);
     // The day's ending arrives only once it is complete: fetch it, never guess it.
@@ -146,6 +148,18 @@ export function Episode({ day }: { day: number }) {
           <p className="composer__mission">
             <b>{copy.journey.mission}</b> {story.mission}
           </p>
+        ) : null}
+        {!story.complete && story.options?.length ? (
+          <div className="composer__options" role="group" aria-label={copy.episode.choices}>
+            {story.options.map((option) => (
+              <button key={option.de} type="button" className="choice"
+                      disabled={!awaiting}
+                      onClick={() => void send(option.de)}>
+                <span className="choice__de">{option.de}</span>
+                {option.en ? <span className="choice__en">{option.en}</span> : null}
+              </button>
+            ))}
+          </div>
         ) : null}
         <div className="composer__meta">
           <div className="composer__bar"><i style={{ width: `${progress}%` }} /></div>

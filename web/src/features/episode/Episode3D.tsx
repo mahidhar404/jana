@@ -19,6 +19,7 @@ import type { Framing, Side } from "./stage/CameraRig";
 import type { Story, StoryTurn } from "@/lib/types";
 import { copy } from "@/lib/copy";
 import { GermanText } from "@/ui/GermanText";
+import { Line } from "@/ui/Line";
 
 /** Time of day per act, so a week of episodes does not all look identical. */
 function weatherFor(day: number): "dawn" | "day" | "dusk" | "night" {
@@ -119,8 +120,8 @@ export function Episode3D({
           <span className="plate__who">
             {turn.speaker === "learner" ? copy.episode.you : story.npc}
           </span>
-          <GermanText text={turn.de} onWord={onWord} className="plate__de" />
-          {turn.en ? <p className="plate__en">{turn.en}</p> : null}
+          <Line text={turn.de} en={turn.en} onWord={onWord}
+                deClassName="plate__de" enClassName="plate__en" />
           {isUnchecked(turn) ? (
             <p className="plate__unchecked">{copy.provenance.unvalidated}</p>
           ) : null}

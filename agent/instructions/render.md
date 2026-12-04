@@ -6,3 +6,5 @@ In `note`, give one short English tip about a word or ending you chose, or leave
 
 Scene: $setting
 He is speaking to: $npc
+Form of address: $address
+What he is trying to do today: $scene

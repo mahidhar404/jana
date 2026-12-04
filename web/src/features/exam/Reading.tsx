@@ -2,10 +2,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/app/store";
 import { api } from "@/lib/api";
 import { copy } from "@/lib/copy";
-import { GermanText } from "@/ui/GermanText";
+import { Line } from "@/ui/Line";
 import { LoadFailed } from "@/ui/LoadFailed";
 import { Loading } from "@/ui/Loading";
 import { bodyOf, Head, TeilTabs, useTeil } from "./shared";
+
+type Choice = string | { de?: string; text?: string; en?: string };
+
+function choiceOf(option: Choice): { de: string; en?: string } {
+  if (typeof option === "string") return { de: option };
+  return { de: option.de ?? option.text ?? "", en: option.en };
+}
 
 export function Reading({
   day, lockTeil, frozen, onScore,
@@ -77,7 +84,7 @@ function Matching({ task, day, onWord, frozen, onScore }: {
         {ads.map((ad) => (
           <div key={ad.key} className="ad">
             <span className="ad__key">{ad.key}</span>
-            <GermanText text={ad.de ?? ad.text ?? ""} onWord={onWord} />
+            <Line text={ad.de ?? ad.text ?? ""} onWord={onWord} />
           </div>
         ))}
       </div>
@@ -86,7 +93,7 @@ function Matching({ task, day, onWord, frozen, onScore }: {
           const right = picked[index] === situation.answer;
           return (
             <div key={index} className={`situation ${checked ? (right ? "is-right" : "is-wrong") : ""}`}>
-              <GermanText text={situation.de ?? situation.text ?? ""} onWord={onWord} />
+              <Line text={situation.de ?? situation.text ?? ""} onWord={onWord} />
               <div className="keys">
                 {[...ads.map((a) => a.key), "x"].map((key) => (
                   <button key={key} type="button" disabled={locked}
@@ -133,7 +140,7 @@ function Stances({ task, day, onWord }: {
         <div key={index} className={`opinion ${checked
           ? (picked[index] === opinion.stance ? "is-right" : "is-wrong") : ""}`}>
           <span className="opinion__name">{opinion.who ?? opinion.name}</span>
-          <GermanText text={opinion.de ?? opinion.text ?? ""} onWord={onWord} />
+          <Line text={opinion.de ?? opinion.text ?? ""} onWord={onWord} />
           <div className="keys">
             {["dafür", "dagegen"].map((stance) => (
               <button key={stance} type="button" disabled={checked}
@@ -164,27 +171,39 @@ function Rules({ task, day, onWord }: {
 }) {
   const body = bodyOf(task);
   const rules = (body.rules as string[] | undefined) ?? [];
-  const questions = (body.questions as { de?: string; q?: string; options?: string[]; answer?: string }[] | undefined) ?? [];
+  const questions = (body.questions as {
+    de?: string; q?: string; en?: string; answer?: string;
+    options?: (string | { de?: string; text?: string; en?: string })[];
+  }[] | undefined) ?? [];
   const [picked, setPicked] = useState<Record<number, string>>({});
   return (
     <Head instructionDe={task.instruction_de} instructionEn={task.instruction_en} day={day}>
       <div className="rules">
         <ol>{rules.map((rule, i) => (
-          <li key={i}><GermanText text={rule} onWord={onWord} /></li>
+          <li key={i}><Line text={rule} onWord={onWord} /></li>
         ))}</ol>
       </div>
       {questions.map((question, qi) => (
         <div key={qi} className="question">
-          <GermanText text={question.de ?? question.q ?? ""} onWord={onWord} />
-          {(question.options ?? []).map((option) => (
-            <button key={option} type="button"
-                    className={`optbtn ${picked[qi] ? (option === question.answer ? "is-right"
-                      : option === picked[qi] ? "is-wrong" : "") : ""}`}
-                    disabled={Boolean(picked[qi])}
-                    onClick={() => setPicked((p) => ({ ...p, [qi]: option }))}>
-              {option}
-            </button>
-          ))}
+          <Line text={question.de ?? question.q ?? ""} en={question.en}
+                enClassName="opt__en" onWord={onWord} />
+          {(question.options ?? []).map((option) => {
+            const choice = choiceOf(option);
+            return (
+              <button key={choice.de} type="button"
+                      className={`optbtn ${picked[qi] ? (choice.de === question.answer ? "is-right"
+                        : choice.de === picked[qi] ? "is-wrong" : "") : ""}`}
+                      disabled={Boolean(picked[qi])}
+                      onClick={() => setPicked((p) => ({ ...p, [qi]: choice.de }))}>
+                {choice.en ? (
+                  <>
+                    <span className="de">{choice.de}</span>
+                    <span className="opt__en">{choice.en}</span>
+                  </>
+                ) : choice.de}
+              </button>
+            );
+          })}
         </div>
       ))}
     </Head>
@@ -196,24 +215,36 @@ function Passage({ task, day, onWord }: {
   day?: number; onWord: (w: string) => void;
 }) {
   const body = bodyOf(task);
-  const questions = (body.questions as { de?: string; q?: string; options?: string[]; answer?: string }[] | undefined) ?? [];
+  const questions = (body.questions as {
+    de?: string; q?: string; en?: string; answer?: string;
+    options?: (string | { de?: string; text?: string; en?: string })[];
+  }[] | undefined) ?? [];
   const [picked, setPicked] = useState<Record<number, string>>({});
   return (
     <Head instructionDe={task.instruction_de ?? "Lesen Sie den Text."}
           instructionEn={task.instruction_en ?? copy.modules.reading} day={day}>
-      <GermanText text={String(body.text ?? "")} onWord={onWord} />
+      <Line text={String(body.text ?? "")} onWord={onWord} />
       {questions.map((question, qi) => (
         <div key={qi} className="question">
-          <GermanText text={question.de ?? question.q ?? ""} onWord={onWord} />
-          {(question.options ?? []).map((option) => (
-            <button key={option} type="button"
-                    className={`optbtn ${picked[qi] ? (option === question.answer ? "is-right"
-                      : option === picked[qi] ? "is-wrong" : "") : ""}`}
-                    disabled={Boolean(picked[qi])}
-                    onClick={() => setPicked((p) => ({ ...p, [qi]: option }))}>
-              {option}
-            </button>
-          ))}
+          <Line text={question.de ?? question.q ?? ""} en={question.en}
+                enClassName="opt__en" onWord={onWord} />
+          {(question.options ?? []).map((option) => {
+            const choice = choiceOf(option);
+            return (
+              <button key={choice.de} type="button"
+                      className={`optbtn ${picked[qi] ? (choice.de === question.answer ? "is-right"
+                        : choice.de === picked[qi] ? "is-wrong" : "") : ""}`}
+                      disabled={Boolean(picked[qi])}
+                      onClick={() => setPicked((p) => ({ ...p, [qi]: choice.de }))}>
+                {choice.en ? (
+                  <>
+                    <span className="de">{choice.de}</span>
+                    <span className="opt__en">{choice.en}</span>
+                  </>
+                ) : choice.de}
+              </button>
+            );
+          })}
         </div>
       ))}
     </Head>

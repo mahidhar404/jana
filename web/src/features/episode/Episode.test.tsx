@@ -104,3 +104,28 @@ it("clears the draft after the line is accepted", async () => {
   expect(input).toHaveValue("");
   expect(screen.queryByRole("alert")).toBeNull();
 });
+
+it("sends a speak option that uses today's word", async () => {
+  vi.mocked(api.story).mockResolvedValue({
+    ...story,
+    options: [{ de: "Wo ist das Brot?", en: "Where is the bread?", target: "das Brot" }],
+  });
+  vi.mocked(api.speak).mockResolvedValue({
+    turn: turn("Wo ist das Brot?"),
+    day_number: 1,
+    turns_used: 1,
+    turns_target: 6,
+    options: [],
+  });
+  vi.mocked(api.reply).mockResolvedValue({
+    turn: { ...turn("Hier ist das Brot."), speaker: "npc" },
+    day_number: 1,
+    turns_used: 1,
+    turns_target: 6,
+    options: [],
+  });
+  const user = userEvent.setup();
+  render(<Episode day={1} />);
+  await user.click(await screen.findByRole("button", { name: /Wo ist das Brot/ }));
+  expect(api.speak).toHaveBeenCalledWith("Wo ist das Brot?", 1);
+});

@@ -3,7 +3,7 @@ import { useApp } from "@/app/store";
 import { api } from "@/lib/api";
 import { copy } from "@/lib/copy";
 import { canListen, listen, speak } from "@/lib/speech";
-import { GermanText } from "@/ui/GermanText";
+import { Line } from "@/ui/Line";
 import { LoadFailed } from "@/ui/LoadFailed";
 import { Loading } from "@/ui/Loading";
 import { bodyOf, Head, TeilTabs, useTeil } from "./shared";
@@ -39,7 +39,7 @@ export function Speaking({ day }: { day?: number }) {
     <>
       <TeilTabs value={teil} onChange={setTeil} count={3} />
       <Head instructionDe={task.instruction_de} instructionEn={task.instruction_en} day={day}>
-        <GermanText text={prompt} onWord={setTapped} />
+        <Line text={prompt} onWord={setTapped} />
         <p className="muted">{String(body.instruction_en ?? body.en ?? "")}</p>
         <button type="button" className="btn btn--ghost"
                 onClick={() => void speak(prompt)}>{copy.codex.tapToHear}</button>
@@ -71,7 +71,7 @@ export function Speaking({ day }: { day?: number }) {
             {grade.fix ? <p className="warn">{String(grade.fix)}</p> : null}
             {grade.model_answer ? (
               <div className="taskbox">
-                <GermanText text={String(grade.model_answer)} onWord={setTapped} />
+                <Line text={String(grade.model_answer)} onWord={setTapped} />
               </div>
             ) : null}
           </div>

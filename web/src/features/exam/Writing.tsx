@@ -3,7 +3,7 @@ import { useApp } from "@/app/store";
 import { api } from "@/lib/api";
 import { copy } from "@/lib/copy";
 import type { SchreibenScore } from "@/lib/types";
-import { GermanText } from "@/ui/GermanText";
+import { Line } from "@/ui/Line";
 import { LoadFailed } from "@/ui/LoadFailed";
 import { Loading } from "@/ui/Loading";
 import { bodyOf, Head, TeilTabs, useTeil } from "./shared";
@@ -32,7 +32,7 @@ export function Writing({ day }: { day?: number }) {
       <TeilTabs value={teil} onChange={setTeil} count={3} />
       <Head instructionDe={task.instruction_de} instructionEn={task.instruction_en} day={day}>
         <div className="taskbox">
-          <GermanText text={String(body.instruction_de ?? body.task ?? "")} onWord={setTapped} />
+          <Line text={String(body.instruction_de ?? body.task ?? "")} onWord={setTapped} />
           <p className="muted">{String(body.instruction_en ?? body.en ?? "")}</p>
         </div>
         {points.length ? (

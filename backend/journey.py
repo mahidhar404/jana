@@ -18,7 +18,7 @@ from typing import Any
 
 from backend import storyplan
 from backend.grammar import progress as grammar_progress
-from backend.story import STORY, TURNS_PER_DAY, day_vocabulary
+from backend.story import TURNS_PER_DAY, count_learner_turns, day_vocabulary
 
 # Six acts of ten days, from the story's spine. The names are the journey, not
 # the syllabus: "Act II · First dates" on day 14 is a reason to open day 15 that
@@ -64,12 +64,8 @@ def _opened(conn: sqlite3.Connection) -> dict[int, sqlite3.Row]:
 
 
 def _learner_turns(conn: sqlite3.Connection, day_id: int) -> int:
-    """His own lines; a planned opening line given to his character does not count."""
-    return conn.execute(
-        "SELECT count(*) FROM story_turn WHERE day_id = ? AND speaker = 'learner'"
-        " AND coalesce(provenance, '') != ?",
-        (day_id, STORY),
-    ).fetchone()[0]
+    """Same count the API uses to decide whether the next day may open."""
+    return count_learner_turns(conn, day_id)
 
 
 def _new_words(conn: sqlite3.Connection, day_id: int) -> int:

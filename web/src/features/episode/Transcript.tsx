@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { copy } from "@/lib/copy";
 import { speak } from "@/lib/speech";
 import type { StoryTurn } from "@/lib/types";
-import { GermanText } from "@/ui/GermanText";
+import { Line } from "@/ui/Line";
 import { isUnchecked } from "./checked";
 
 /**
@@ -57,9 +57,8 @@ export function Transcript({
                           title={copy.episode.replay}>▶</button>
                 )}
               </div>
-              <GermanText text={turn.de} onWord={onWord} className="entry__de" />
+              <Line text={turn.de} en={turn.en} onWord={onWord} className="entry__de" />
               {unchecked ? <p className="entry__unchecked">{copy.provenance.unvalidated}</p> : null}
-              {turn.en ? <p className="entry__en">{turn.en}</p> : null}
               {mine && turn.input_lang === "en" && turn.learner_input ? (
                 <p className="entry__said">{copy.episode.youSaid}: “{turn.learner_input}”</p>
               ) : null}

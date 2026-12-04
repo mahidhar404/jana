@@ -117,8 +117,8 @@ def npc_line(conn: sqlite3.Connection, scene: Scene, history: str) -> Answer[Npc
     return tasks.npc_line(authoring(), syllabus_check(conn, strict_names=True), scene, history)
 
 
-def learner_line(conn: sqlite3.Connection, **scene: str) -> Answer[LearnerLine]:
-    return tasks.learner_line(authoring(), syllabus_check(conn), **scene)
+def learner_line(conn: sqlite3.Connection, scene: Scene, english: str) -> Answer[LearnerLine]:
+    return tasks.learner_line(authoring(), syllabus_check(conn), scene, english)
 
 
 def tutor_turn(conn: sqlite3.Connection, targets: str, conversation: Messages) -> Answer[TutorTurn]:

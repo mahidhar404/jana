@@ -73,7 +73,8 @@ def test_a_cast_name_is_german_the_check_accepts(conn) -> None:
 
 def test_target_words_count_in_any_form() -> None:
     assert storyline.lemma_used("das Brot", "Zwei Brote, bitte.")
-    assert not storyline.lemma_used("das Brot", "Zwei Brötchen, bitte.") or True
+    # Brötchen is its own lemma. A diminutive must not satisfy the day's target.
+    assert not storyline.lemma_used("das Brot", "Zwei Brötchen, bitte.")
     assert not storyline.lemma_used("der Zug", "Hallo!")
 
 
