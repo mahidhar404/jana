@@ -171,3 +171,20 @@ def test_a_reused_ordinal_does_not_rewrite_the_scene(
         ] == opening
     # The next real line goes after the opening, not into it.
     assert story._next_ord(replayed, 1) == len(opening) + 1
+
+
+def test_a_written_day_keeps_every_word_its_plan_gave_it(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Eight new words and four brought back: twelve, more than the old cut of eight.
+    monkeypatch.setenv("JANA_DB", str(tmp_path / "r.db"))
+    conn = db.connect()
+    conn.executemany(
+        "INSERT INTO item (id, lemma, pos, sense_gloss_en, source) VALUES (?, ?, 'noun', ?, 't')",
+        [(i, f"Wort{i}", f"word {i}") for i in range(1, 13)],
+    )
+    conn.commit()
+    story_fixtures.write_bible()
+    planned = [{"item_id": i, "lemma": f"Wort{i}", "gloss": f"word {i}"} for i in range(1, 13)]
+    story_fixtures.write_day(1, _targets=planned)
+    assert {r["item_id"] for r in story._targets(conn, day_number=1)} == set(range(1, 13))

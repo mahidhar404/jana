@@ -219,11 +219,15 @@ def _targets(
 
     if day_number is None:
         return due
-    # The day's own words, chosen when the story was written, come first: they
-    # are the ones its scene was built around.
-    planned = plan_targets(conn, day_number)
-    due = planned + [r for r in due if r["item_id"] not in {p["item_id"] for p in planned}]
     recalled = recall_targets(conn, day_number)
+    # A written day's words were chosen with its scene: eight new and up to four
+    # brought back. All of them are the day's, and none is cut to make room.
+    # Cutting the list to `limit` once dropped half of a later day's new words,
+    # so they were never recorded as met and never became flashcards.
+    planned = plan_targets(conn, day_number)
+    if planned:
+        have = {r["item_id"] for r in planned}
+        return planned + [r for r in recalled if r["item_id"] not in have]
     seen = {r["item_id"] for r in due}
     return due[: max(0, limit - len(recalled))] + [r for r in recalled if r["item_id"] not in seen]
 
