@@ -480,7 +480,15 @@ def _compound(folded: str, lexicon: frozenset[str]) -> bool:
     )
 
 
-def check(text: str, lexicon: frozenset[str]) -> Report:
+def check(text: str, lexicon: frozenset[str], *, strict_names: bool = False) -> Report:
+    """Check German against `lexicon`.
+
+    By default a capitalised word after the first is recorded as a proper noun
+    and does not fail the check: callers that have no cast list use that.
+    `strict_names` is the workshop's rule and the live NPC's rule. Cast and
+    place names are already in `lexicon`, so anything else capitalised is an
+    unknown word, not a free pass.
+    """
     words = WORD.findall(text)
     if not words:
         return Report(True, [], 1.0, [])
@@ -490,9 +498,7 @@ def check(text: str, lexicon: frozenset[str]) -> Report:
     for index, word in enumerate(words):
         if is_known(word, lexicon):
             continue
-        # A capitalised word mid-sentence that is not a known noun is most
-        # likely a name. Names are not syllabus violations.
-        if word[0].isupper() and index > 0:
+        if not strict_names and word[0].isupper() and index > 0:
             proper.append(word)
             continue
         unknown.append(word)

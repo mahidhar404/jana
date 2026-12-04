@@ -6,6 +6,7 @@ import { genderClass, glyphFor } from "@/lib/glyphs";
 import { speak } from "@/lib/speech";
 import { Grade, type Flashcard, type Gender } from "@/lib/types";
 import { GermanText } from "@/ui/GermanText";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { Loading } from "@/ui/Loading";
 
 const GRADES = [
@@ -27,13 +28,15 @@ export function Flashcards({ day }: { day?: number }) {
   const [article, setArticle] = useState<Gender | null>(null);
   const [done, setDone] = useState(0);
   const [gradeError, setGradeError] = useState(false);
+  const [loadError, setLoadError] = useState(false);
   const saving = useRef(false);
 
   const load = useCallback(() => {
+    setLoadError(false);
     api.flashcards(day, 20).then((list) => {
       setCards(list); setIndex(0); setFlipped(false); setArticle(null); setDone(0);
       setGradeError(false);
-    }).catch(() => setCards([]));
+    }).catch(() => { setCards([]); setLoadError(true); });
   }, [day]);
 
   useEffect(load, [load]);
@@ -75,6 +78,7 @@ export function Flashcards({ day }: { day?: number }) {
   }, [flipped, canFlip, grade]);
 
   if (!cards) return <Loading />;
+  if (loadError) return <LoadFailed onRetry={load} />;
   if (!card) {
     return (
       <div className="panel center" style={{ minHeight: 260 }}>

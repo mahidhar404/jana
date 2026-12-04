@@ -48,6 +48,17 @@ it("stays on the card and shows the error when the grade fails", async () => {
   expect(api.grade).toHaveBeenCalledWith(7, 1);
 });
 
+it("shows a retry when the deck fails to load", async () => {
+  vi.mocked(api.flashcards).mockRejectedValue(new Error("offline"));
+  const user = userEvent.setup();
+  render(<Flashcards />);
+  expect(await screen.findByRole("alert")).toHaveTextContent(copy.status.failed);
+  expect(screen.queryByText(copy.me.nothingDue)).toBeNull();
+  vi.mocked(api.flashcards).mockResolvedValue([card]);
+  await user.click(screen.getByRole("button", { name: copy.status.retry }));
+  expect(await screen.findAllByText(LEMMA)).toHaveLength(2);
+});
+
 it("advances after a grade is saved", async () => {
   vi.mocked(api.grade).mockResolvedValue({ due_at: "2026-12-05", stability_days: 1 });
   const user = userEvent.setup();

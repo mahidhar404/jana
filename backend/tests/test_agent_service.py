@@ -60,6 +60,18 @@ def test_the_npc_falls_back_to_a_safe_line_when_generation_fails(conn) -> None:
     assert day.turns[0].provenance == "template"
 
 
+def test_an_npc_line_full_of_invented_names_is_not_shown(conn, stub_model: StubModel) -> None:
+    stub_model.replies.append(
+        {
+            "de": "Ich und Mahidhar und Eisenbahnverkehrsordnung.",
+            "en": "Me and two names that are not in the cast.",
+        }
+    )
+    day = story.open_day(conn)
+    assert day.turns[0].de == "Entschuldigung, wie bitte?"
+    assert day.turns[0].provenance == "template"
+
+
 def test_generated_german_reaches_the_story_with_its_provenance(conn, stub_model) -> None:
     stub_model.replies.append({"de": "Guten Morgen!", "en": "Good morning!"})
     day = story.open_day(conn)

@@ -103,15 +103,22 @@ promoted, story `378216d` left as-is):
 - `npm run check`: ruff and pyright clean, **328 passed**, coverage **83.93%**.
 - Web: `tsc --noEmit`, **4 vitest** cases, Vite build into `backend/static/app/`.
 
+Re-run after the NPC name rule and the load-failure screens (same exclusions:
+no LoRA, no DeepSeek promotion, story `378216d` unchanged):
+
+- `npm run check`: ruff and pyright clean, **330 passed**, coverage **83.93%**.
+- Web: `tsc --noEmit`, **8 vitest** cases, Vite build into `backend/static/app/`.
+
 ## What deliberately was not done
 
 - Restarting LoRA training on this Mac. Mahi stopped it; this pass did not start it.
 - Promoting the DeepSeek correction run. The ten cases are still unverified.
 - Another story `improve`. `378216d` is on main and is waiting on keep-or-revert.
-- Tightening the live NPC proper-noun rule. The workshop already rejects a
-  capitalised word that is not in the cast; `lexicon.check` still lets one
-  through mid-sentence. That change would touch every live line.
-- Exam, Me and Shell load errors. They still swallow a failed fetch.
+- Placing all 2,988 B1 words into the sixty days, or an exam part on every day.
+  The allocator is eight new words a day. Changing that rewrites the story,
+  which is on hold.
+- Re-banking exercises so `reference_answer` is filled. The dataset builder
+  already skips empty rows. That waits on new exercises, not on a missing check.
 - Publishing adapters trained on purchased course audio.
 - Rewriting every SQL-reading module into pure Python over events (the read
   model was the chosen answer — see DECISIONS).

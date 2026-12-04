@@ -90,6 +90,19 @@ class TestLexicon(unittest.TestCase):
         assert report.ok
         assert "Mahidhar" in report.proper_nouns
 
+    def test_strict_names_count_a_capitalised_word_as_vocabulary(self) -> None:
+        """The live NPC and the workshop do not treat every capital as a name."""
+        one = lexicon.check("Der Hund von Mahidhar ist groß.", self.lex, strict_names=True)
+        assert one.ok
+        assert one.unknown == ["Mahidhar"]
+        assert one.proper_nouns == []
+        two = lexicon.check(
+            "Ich und Mahidhar und Eisenbahnverkehrsordnung.", self.lex, strict_names=True
+        )
+        assert not two.ok
+        assert "Mahidhar" in two.unknown
+        assert "Eisenbahnverkehrsordnung" in two.unknown
+
 
 class TestTargetDetection(unittest.TestCase):
     """Producing a target word in free conversation must count as a review."""

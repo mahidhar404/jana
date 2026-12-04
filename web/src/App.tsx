@@ -17,6 +17,7 @@ import { JourneyMap } from "@/features/journey/JourneyMap";
 import { Me } from "@/features/me/Me";
 import { Shell } from "@/features/shell/Shell";
 import { Flashcards } from "@/features/vocab/Flashcards";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { WordCard } from "@/ui/WordCard";
 
 export default function App() {
@@ -28,37 +29,58 @@ export default function App() {
   const [journey, setJourney] = useState<Journey | null>(null);
   const [detail, setDetail] = useState<DayDetail | null>(null);
   const [book, setBook] = useState<CodexData | null>(null);
+  const [journeyFailed, setJourneyFailed] = useState(false);
+  const [detailFailed, setDetailFailed] = useState(false);
+  const [bookFailed, setBookFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => { void loadGlossary(); }, []);
 
   useEffect(() => {
-    if (route.name === "journey") {
-      api.journey().then(setJourney).catch(() => setJourney(null));
-    }
-  }, [route.name]);
+    if (route.name !== "journey") return;
+    let live = true;
+    setJourneyFailed(false);
+    api.journey().then((next) => { if (live) setJourney(next); })
+      .catch(() => { if (live) setJourneyFailed(true); });
+    return () => { live = false; };
+  }, [route.name, attempt]);
 
   useEffect(() => {
-    if (route.name === "day") {
-      setDetail(null);
-      setDay(route.day);
-      api.day(route.day).then(setDetail).catch(() => setDetail(null));
-    }
-  }, [route, setDay]);
+    if (route.name !== "day") return;
+    let live = true;
+    setDetail(null);
+    setDetailFailed(false);
+    setDay(route.day);
+    api.day(route.day).then((next) => { if (live) setDetail(next); })
+      .catch(() => { if (live) setDetailFailed(true); });
+    return () => { live = false; };
+  }, [route, setDay, attempt]);
 
   useEffect(() => {
-    if (route.name === "codex") {
-      setBook(null);
-      api.codex().then(setBook).catch(() => setBook(null));
-    }
-  }, [route.name]);
+    if (route.name !== "codex") return;
+    let live = true;
+    setBook(null);
+    setBookFailed(false);
+    api.codex().then((next) => { if (live) setBook(next); })
+      .catch(() => { if (live) setBookFailed(true); });
+    return () => { live = false; };
+  }, [route.name, attempt]);
+
+  const retry = () => setAttempt((n) => n + 1);
 
   return (
     <Shell>
-      {route.name === "journey" ? <JourneyMap journey={journey} /> : null}
-      {route.name === "day" ? <ActivityRack detail={detail} /> : null}
+      {route.name === "journey" ? (
+        journeyFailed ? <LoadFailed onRetry={retry} /> : <JourneyMap journey={journey} />
+      ) : null}
+      {route.name === "day" ? (
+        detailFailed ? <LoadFailed onRetry={retry} /> : <ActivityRack detail={detail} />
+      ) : null}
       {route.name === "episode" ? <Episode day={route.day} /> : null}
       {route.name === "activity" ? <Activity day={route.day} kind={route.kind} /> : null}
-      {route.name === "codex" ? <Codex book={book} /> : null}
+      {route.name === "codex" ? (
+        bookFailed ? <LoadFailed onRetry={retry} /> : <Codex book={book} />
+      ) : null}
       {route.name === "exam" ? <Exam /> : null}
       {route.name === "me" ? <Me /> : null}
       {tapped ? <WordCard word={tapped} onClose={() => setTapped(null)} /> : null}

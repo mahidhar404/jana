@@ -4,19 +4,24 @@ import { api } from "@/lib/api";
 import { copy } from "@/lib/copy";
 import { canListen, listen, speak } from "@/lib/speech";
 import { GermanText } from "@/ui/GermanText";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { Loading } from "@/ui/Loading";
 import { bodyOf, Head, TeilTabs, useTeil } from "./shared";
 
 export function Speaking({ day }: { day?: number }) {
   const setTapped = useApp((s) => s.setTapped);
   const [teil, setTeil] = useState(3);
-  const task = useTeil<Record<string, unknown>>("sprechen", teil, day);
+  const { task, failed, retry } = useTeil<Record<string, unknown>>("sprechen", teil, day);
   const [said, setSaid] = useState("");
   const [listening, setListening] = useState(false);
   const [grade, setGrade] = useState<Record<string, unknown> | null>(null);
   const recognition = useRef<ReturnType<typeof listen>>(null);
   useEffect(() => { setSaid(""); setGrade(null); }, [teil, day]);
 
+  if (failed) return <><TeilTabs value={teil} onChange={setTeil} count={3} /><LoadFailed onRetry={retry} /></>;
+  if (failed) {
+    return <><TeilTabs value={teil} onChange={setTeil} count={3} /><LoadFailed onRetry={retry} /></>;
+  }
   if (!task) return <><TeilTabs value={teil} onChange={setTeil} count={3} /><Loading /></>;
   const body = bodyOf(task);
   const prompt = String(body.prompt ?? body.presentation ?? body.topic ?? body.scenario ?? "");

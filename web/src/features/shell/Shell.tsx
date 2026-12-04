@@ -23,14 +23,24 @@ export function Shell({ children }: { children: React.ReactNode }) {
 
   const [stats, setStats] = useState<Stats | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    const refresh = () => {
-      api.stats().then(setStats).catch(() => {});
-      api.health().then(setHealth).catch(() => {});
+    let live = true;
+    let pending = 2;
+    let failed = false;
+    const finish = () => {
+      pending -= 1;
+      if (pending === 0 && live) setLoadFailed(failed);
     };
-    refresh();
-    const timer = setInterval(refresh, 25000);
+    api.stats().then((next) => { if (live) setStats(next); }).catch(() => { failed = true; }).finally(finish);
+    api.health().then((next) => { if (live) setHealth(next); }).catch(() => { failed = true; }).finally(finish);
+    return () => { live = false; };
+  }, [attempt]);
+
+  useEffect(() => {
+    const timer = setInterval(() => setAttempt((n) => n + 1), 25000);
     return () => clearInterval(timer);
   }, []);
 
@@ -59,6 +69,13 @@ export function Shell({ children }: { children: React.ReactNode }) {
                   onClick={(e) => { e.stopPropagation(); toggleVoice(); }}>
             {copy.shell.voice}: {voice ? "on" : "off"}
           </button>
+          {loadFailed ? (
+            <button type="button" className="btn btn--ghost" role="alert"
+                    style={{ padding: "5px 12px", fontSize: 12 }}
+                    onClick={(e) => { e.stopPropagation(); setAttempt((n) => n + 1); }}>
+              {copy.status.failed}
+            </button>
+          ) : null}
           {health ? (
             <span>
               <span className={`dot ${health.deepseek.up ? "dot--on" : "dot--off"}`} />

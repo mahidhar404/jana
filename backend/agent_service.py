@@ -97,22 +97,24 @@ def authoring() -> ModelClient:
     return _clients["default"]
 
 
-def syllabus_check(conn: sqlite3.Connection) -> Checker:
+def syllabus_check(conn: sqlite3.Connection, *, strict_names: bool = False) -> Checker:
     """The vocabulary check, with the story's cast and place names allowed as names.
 
     Names used to pass only by being capitalised mid-sentence, which let any
     capitalised noun through and failed a name at the start of a sentence. The
-    cast list is the precise version of that rule.
+    cast list is the precise version of that rule. The live NPC uses
+    `strict_names` so a capitalised word that is not in that list counts as
+    unknown, the same way the story workshop does.
     """
     from backend import storyplan  # noqa: PLC0415 - storyplan imports store, which imports this
 
     names = {lexicon.fold_word(name) for name in storyplan.names()}
     allowed = lexicon.build(conn) | names
-    return lambda text: lexicon.check(text, allowed)
+    return lambda text: lexicon.check(text, allowed, strict_names=strict_names)
 
 
 def npc_line(conn: sqlite3.Connection, scene: Scene, history: str) -> Answer[NpcLine]:
-    return tasks.npc_line(authoring(), syllabus_check(conn), scene, history)
+    return tasks.npc_line(authoring(), syllabus_check(conn, strict_names=True), scene, history)
 
 
 def learner_line(conn: sqlite3.Connection, **scene: str) -> Answer[LearnerLine]:

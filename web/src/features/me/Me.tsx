@@ -2,17 +2,27 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { copy } from "@/lib/copy";
 import type { Health, Stats } from "@/lib/types";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { Loading } from "@/ui/Loading";
 
 export function Me() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [health, setHealth] = useState<Health | null>(null);
+  const [statsFailed, setStatsFailed] = useState(false);
+  const [healthFailed, setHealthFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
-    api.stats().then(setStats).catch(() => {});
-    api.health().then(setHealth).catch(() => {});
-  }, []);
+    let live = true;
+    setStatsFailed(false);
+    setHealthFailed(false);
+    api.stats().then((next) => { if (live) setStats(next); }).catch(() => { if (live) setStatsFailed(true); });
+    api.health().then((next) => { if (live) setHealth(next); }).catch(() => { if (live) setHealthFailed(true); });
+    return () => { live = false; };
+  }, [attempt]);
 
+  const retry = () => setAttempt((n) => n + 1);
+  if (statsFailed) return <LoadFailed onRetry={retry} />;
   if (!stats) return <Loading />;
   const days = Math.ceil(
     (new Date(`${stats.exam_date}T09:00:00`).getTime() - Date.now()) / 864e5,
@@ -31,7 +41,7 @@ export function Me() {
         <Stat n={stats.tracked} label={copy.me.tracked} />
         <Stat n={stats.strong_on_exam_day} label={copy.me.forecast} />
       </div>
-      {health ? (
+      {healthFailed ? <LoadFailed onRetry={retry} /> : health ? (
         <div className="panel" style={{ marginTop: 24 }}>
           <p className="gmap__title">{copy.me.models}</p>
           <p>

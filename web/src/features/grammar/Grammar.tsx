@@ -5,6 +5,7 @@ import { copy } from "@/lib/copy";
 import { speak } from "@/lib/speech";
 import type { GrammarPoint, GrammarResult, GrammarShape, GrammarTask } from "@/lib/types";
 import { GermanText } from "@/ui/GermanText";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { Loading } from "@/ui/Loading";
 
 const SHAPES: GrammarShape[] = ["cloze", "transform", "choose", "order"];
@@ -31,9 +32,13 @@ export function Grammar({ day }: { day?: number }) {
   const [picked, setPicked] = useState<Token[]>([]);
   const [result, setResult] = useState<GrammarResult | null>(null);
   const [busy, setBusy] = useState(false);
+  const [pointsFailed, setPointsFailed] = useState(false);
+  const [taskFailed, setTaskFailed] = useState(false);
 
   const refresh = useCallback(() => {
-    api.grammarProgress().then(setPoints).catch(() => setPoints([]));
+    setPointsFailed(false);
+    api.grammarProgress().then((list) => { setPoints(list); setPointsFailed(false); })
+      .catch(() => setPointsFailed(true));
   }, []);
   useEffect(refresh, [refresh]);
 
@@ -42,8 +47,10 @@ export function Grammar({ day }: { day?: number }) {
     setAnswer(""); setPicked([]); setShape("cloze");
     try {
       setTask(pointId ? await api.grammarPoint(pointId, day) : await api.grammarNext(day));
+      setTaskFailed(false);
     } catch {
       setTask(null);
+      setTaskFailed(true);
     } finally {
       setBusy(false);
     }
@@ -69,6 +76,8 @@ export function Grammar({ day }: { day?: number }) {
     }
   };
 
+  if (pointsFailed) return <LoadFailed onRetry={refresh} />;
+
   return (
     <div className="grammar">
       <aside className="gmap">
@@ -90,7 +99,7 @@ export function Grammar({ day }: { day?: number }) {
       </aside>
 
       <section className="gwork">
-        {busy || !task?.point ? (
+        {taskFailed ? <LoadFailed onRetry={() => void open(null)} /> : busy || !task?.point ? (
           <Loading />
         ) : (
           <div className="panel">

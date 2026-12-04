@@ -4,18 +4,23 @@ import { api } from "@/lib/api";
 import { copy } from "@/lib/copy";
 import type { SchreibenScore } from "@/lib/types";
 import { GermanText } from "@/ui/GermanText";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { Loading } from "@/ui/Loading";
 import { bodyOf, Head, TeilTabs, useTeil } from "./shared";
 
 export function Writing({ day }: { day?: number }) {
   const setTapped = useApp((s) => s.setTapped);
   const [teil, setTeil] = useState(3);
-  const task = useTeil<Record<string, unknown>>("schreiben", teil, day);
+  const { task, failed, retry } = useTeil<Record<string, unknown>>("schreiben", teil, day);
   const [text, setText] = useState("");
   const [grade, setGrade] = useState<SchreibenScore | null>(null);
   const [grading, setGrading] = useState(false);
   useEffect(() => { setText(""); setGrade(null); }, [teil, day]);
 
+  if (failed) return <><TeilTabs value={teil} onChange={setTeil} count={3} /><LoadFailed onRetry={retry} /></>;
+  if (failed) {
+    return <><TeilTabs value={teil} onChange={setTeil} count={3} /><LoadFailed onRetry={retry} /></>;
+  }
   if (!task) return <><TeilTabs value={teil} onChange={setTeil} count={3} /><Loading /></>;
   const body = bodyOf(task);
   const words = text.trim() ? text.trim().split(/\s+/).length : 0;

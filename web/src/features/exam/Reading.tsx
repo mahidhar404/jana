@@ -3,6 +3,7 @@ import { useApp } from "@/app/store";
 import { api } from "@/lib/api";
 import { copy } from "@/lib/copy";
 import { GermanText } from "@/ui/GermanText";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { Loading } from "@/ui/Loading";
 import { bodyOf, Head, TeilTabs, useTeil } from "./shared";
 
@@ -16,12 +17,12 @@ export function Reading({
 }) {
   const setTapped = useApp((s) => s.setTapped);
   const [teil, setTeil] = useState(lockTeil ?? 3);
-  const task = useTeil<Record<string, unknown>>("lesen", teil, day);
+  const { task, failed, retry } = useTeil<Record<string, unknown>>("lesen", teil, day);
   return (
     <>
       <TeilTabs value={teil} onChange={setTeil} count={5}
                 locked={lockTeil != null || frozen} />
-      {!task ? <Loading /> : teil === 3 ? (
+      {failed ? <LoadFailed onRetry={retry} /> : !task ? <Loading /> : teil === 3 ? (
         <Matching task={task} day={day} onWord={setTapped}
                   frozen={frozen} onScore={onScore} />
       ) : teil === 4 ? <Stances task={task} day={day} onWord={setTapped} />

@@ -5,13 +5,14 @@ import { copy } from "@/lib/copy";
 import { say, speak } from "@/lib/speech";
 import type { DictationResult, RealDictation } from "@/lib/types";
 import { GermanText } from "@/ui/GermanText";
+import { LoadFailed } from "@/ui/LoadFailed";
 import { Loading } from "@/ui/Loading";
 import { bodyOf, Head, VoiceBadge, useTeil } from "./shared";
 
 export function Listening({ day }: { day?: number }) {
   const setTapped = useApp((s) => s.setTapped);
   const [teil, setTeil] = useState(0);
-  const task = useTeil<Record<string, unknown>>("hoeren", Math.max(teil, 1), day);
+  const { task, failed, retry } = useTeil<Record<string, unknown>>("hoeren", Math.max(teil, 1), day);
   return (
     <>
       <div className="teiltabs">
@@ -24,6 +25,7 @@ export function Listening({ day }: { day?: number }) {
         ))}
       </div>
       {teil === 0 ? <RealAudio onWord={setTapped} />
+        : failed ? <LoadFailed onRetry={retry} />
         : !task ? <Loading />
         : teil === 2 ? <SingleListen task={task} day={day} onWord={setTapped} />
         : teil === 4 ? <WhoSaidIt task={task} day={day} onWord={setTapped} />

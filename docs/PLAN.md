@@ -62,7 +62,9 @@ beside it once Mahi has said to commit. A new finding becomes a new box with the
 - [x] The story workshop's `write_day` uses `tool_client()`. That path installs
       the same Chroma recorder as `authoring()`, so DeepSeek tool rounds are
       appended to `model_calls`. Judge and compare, which call `authoring()`,
-      were already recorded. A test stub still does not record
+      were already recorded. A test stub does not record: `use(stub)` clears the
+      recorder so fixture replies are not stored as if they were DeepSeek. The
+      live client records
 - [x] The correction eval re-run on DeepSeek, the model now actually serving
       (`uv run -m evals run --model deepseek --k 5`). Today's completed run is
       `evals/runs/2026-12-04T104943+0000-deepseek-deepseek-chat.json`: 10 cases,
@@ -86,7 +88,8 @@ beside it once Mahi has said to commit. A new finding becomes a new box with the
       Why: Chroma cannot join or count, and those reads are the app's hot path (DECISIONS)
 - [x] The lexicon check reads its 7,765 forms from Chroma (through the read model); names
       come from the story's cast and places. The story check counts any other capitalised
-      word as unknown. The live NPC check still uses the lenient proper-noun rule: open
+      word as unknown. The live NPC check does the same (`strict_names`): a capitalised
+      word outside the cast and the places is vocabulary, and more than one fails the line
 - [x] The tutor and the story recall from `memory` and `events` by meaning (`memory.py`
       searches the Chroma collections; the story agent's `recall_story` tool)
 - [x] SQLite taken out of use: `data/jana.db` moved to
@@ -102,8 +105,10 @@ beside it once Mahi has said to commit. A new finding becomes a new box with the
       orders. `improve` reruns any range; every draft is kept in `story_runs`
 - [x] Code allocates words and grammar to the days: 8 new words a day by meaning and level
       (A1 in acts 1–2, A2 from act 3, B1 from act 5), up to 4 brought back from days 1, 3,
-      7, 16 and 35 before; one grammar point a day across the curriculum. Not yet: every B1
-      word placed once (60 × 8 = 480 of 2,988), exam parts per day
+      7, 16 and 35 before; one grammar point a day across the curriculum. Placing every
+      B1 word once (that would be about 50 a day, not 8) or pinning an exam part to
+      every day is outside this box: it would change the day shape and the written
+      story, and the story rewrite is on hold
 - [x] Saved to Chroma (`story` collection) and as a reviewable file:
       `uv run python -m backend.storyline export` writes `context/story.md`
 - [ ] **(Mahi)** Review the sixty beats, the judge's rubric (`agent/instructions/story_judge.md`)
@@ -117,7 +122,7 @@ beside it once Mahi has said to commit. A new finding becomes a new box with the
 
 The bar for a screen: the learner's work stays up when a send or grade fails, the screen
 says what to do, and it was checked in the running app. The screens below are on the new
-store. Keeping a failed send or grade on screen is still open.
+store. A failed send, grade, or load stays on screen with a retry.
 
 - [x] Journey (the map and the day's missions; future missions hidden)
 - [x] Episode (the story conversation; mission shown; opens from the plan)
@@ -128,7 +133,8 @@ store. Keeping a failed send or grade on screen is still open.
 - [x] A failed episode send keeps the draft (`Episode.tsx` clears it only after
       `api.speak` succeeds). A failed flashcard grade stays on that card and is
       shown (`Flashcards.tsx` no longer swallows the error and advances)
-- [ ] Exam, Me and Shell still swallow load errors (found 4 December)
+- [x] A failed load is shown, with a retry, on Exam, Me, Shell, Journey, the day
+      rack, Codex, Flashcards and Grammar (4 December). It is no longer swallowed
 
 ## Step 6. Fine-tuning Gemma (brought forward by Mahi, 4 December)
 
@@ -181,3 +187,4 @@ store. Keeping a failed send or grade on screen is still open.
 | 4 Dec | `npm run check` green: 326 tests, 83.74% coverage, web build. Day titles go through the vocabulary check. STATUS matches Chroma, DeepSeek/Gemma and the sixty-day story. Mahi story review still open. The DeepSeek k=5 run was not promoted | Mahi reads `context/story.md`; record workshop tool rounds in `model_calls`; keep a failed send or grade on screen |
 | 4 Dec | Story `improve` pass: days 6/8/27/45/46 plus current weakest 36/3/37/2/35. Champions replaced on 6, 36, 3, 35. Mean 0.8069 → 0.8096. New weakest: 37, 2, 44, 1, 29. `context/story.md` re-exported. That commit is `378216d` and is `origin/main`. Further story rewrites are on hold until keep-or-revert | Mahi story review; do not run another `improve` until that hold is decided |
 | 4 Dec | Workshop tool rounds append to `model_calls`. A failed episode send keeps the draft; a failed flashcard grade stays on the card. Local LoRA was not started. DeepSeek baseline was not promoted. The live NPC proper-noun rule is still the lenient one | Mahi reads the story; verify the ten correction cases before any DeepSeek baseline; NPC name rule when you want it |
+| 4 Dec | Live NPC uses the workshop's name rule. Failed loads on Exam, Me, Shell, Journey, the day, Codex, Flashcards and Grammar stay on screen with a retry. Stub replies stay out of `model_calls`. LoRA not started. DeepSeek baseline not promoted. Story `378216d` still on hold | Mahi story review; ten-case verification before any DeepSeek baseline; LoRA only if you ask |

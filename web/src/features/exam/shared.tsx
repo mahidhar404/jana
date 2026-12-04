@@ -56,13 +56,18 @@ export function VoiceBadge({ source }: { source: string }) {
 
 export function useTeil<T>(modul: Modul, teil: number, day?: number) {
   const [task, setTask] = useState<TeilEnvelope<T> | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
   useEffect(() => {
     let live = true;
     setTask(null);
-    api.teil<T>(modul, teil, day).then((t) => live && setTask(t)).catch(() => {});
+    setFailed(false);
+    api.teil<T>(modul, teil, day)
+      .then((t) => { if (live) setTask(t); })
+      .catch(() => { if (live) setFailed(true); });
     return () => { live = false; stopSpeaking(); };
-  }, [modul, teil, day]);
-  return task;
+  }, [modul, teil, day, attempt]);
+  return { task, failed, retry: () => setAttempt((n) => n + 1) };
 }
 
 /** The exam generators wrap bodies inconsistently. Unwrap without guessing keys. */

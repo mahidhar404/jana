@@ -218,3 +218,9 @@ same day, still without a LoRA run and without promoting the DeepSeek baseline:
 - `378216d` is on `origin/main`. Further story rewrites stay on hold for
   keep-or-revert.
 - `npm run check`: 328 passed, coverage 83.93%, plus 4 web vitest cases.
+
+A later pass the same day closed the two code items still open above. The live
+NPC check uses `strict_names`, so a capitalised word outside the cast and the
+places counts as vocabulary. Exam, Me, Shell, and the other screens that
+swallowed a failed fetch now show that failure and a retry. Stub replies stay
+out of `model_calls` on purpose: they are not DeepSeek output.
