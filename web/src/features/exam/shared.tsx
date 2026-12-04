@@ -15,8 +15,8 @@ export function Head({
   return (
     <div className="panel">
       {day ? <p className="anchor">{copy.activities.fromDay(day)}</p> : null}
-      {instructionEn ? <p className="sub" style={{ marginBottom: 8 }}>{instructionEn}</p> : null}
       {instructionDe ? <p className="exam__instruction">{instructionDe}</p> : null}
+      {instructionEn ? <p className="sub exam__en">{instructionEn}</p> : null}
       {children}
     </div>
   );
@@ -68,6 +68,16 @@ export function useTeil<T>(modul: Modul, teil: number, day?: number) {
     return () => { live = false; stopSpeaking(); };
   }, [modul, teil, day, attempt]);
   return { task, failed, retry: () => setAttempt((n) => n + 1) };
+}
+
+/** A choice is a German string, or German with the English under it once the payload has both. */
+export function bilingualOf(option: unknown): { de: string; en: string } {
+  if (typeof option === "string") return { de: option, en: "" };
+  if (option && typeof option === "object") {
+    const row = option as { de?: string; en?: string; text?: string };
+    return { de: String(row.de ?? row.text ?? ""), en: String(row.en ?? "") };
+  }
+  return { de: String(option ?? ""), en: "" };
 }
 
 /** The exam generators wrap bodies inconsistently. Unwrap without guessing keys. */

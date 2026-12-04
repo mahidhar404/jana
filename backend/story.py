@@ -262,6 +262,33 @@ def _vocab_line(rows: list[sqlite3.Row]) -> str:
     return ", ".join(parts)
 
 
+def episode_pairs(plan: dict[str, Any] | None) -> dict[str, list[dict[str, str]]]:
+    """German with its English, for the episode screen.
+
+    `_targets` is the day's word list (`lemma` and `gloss`). `options` is a
+    suggested reply, and only appears once a plan carries that list. A
+    placeholder gloss (`[…]`) is not English a learner can use.
+    """
+    plan = plan or {}
+    targets: list[dict[str, str]] = []
+    for word in plan.get("_targets") or []:
+        if not isinstance(word, dict):
+            continue
+        de = str(word.get("lemma") or "").strip()
+        en = str(word.get("gloss") or "").strip()
+        if de and en and not en.startswith("["):
+            targets.append({"de": de, "en": en})
+    options: list[dict[str, str]] = []
+    for option in plan.get("options") or []:
+        if not isinstance(option, dict):
+            continue
+        de = str(option.get("de") or "").strip()
+        en = str(option.get("en") or "").strip()
+        if de and en:
+            options.append({"de": de, "en": en})
+    return {"targets": targets, "options": options}
+
+
 def open_day(conn: sqlite3.Connection, day_number: int | None = None) -> Day:
     """Today's episode, opened with its planned scene if it does not exist yet."""
     row = (

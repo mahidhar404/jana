@@ -5,7 +5,7 @@ import { copy } from "@/lib/copy";
 import { GermanText } from "@/ui/GermanText";
 import { LoadFailed } from "@/ui/LoadFailed";
 import { Loading } from "@/ui/Loading";
-import { bodyOf, Head, TeilTabs, useTeil } from "./shared";
+import { bilingualOf, bodyOf, Head, TeilTabs, useTeil } from "./shared";
 
 export function Reading({
   day, lockTeil, frozen, onScore,
@@ -164,7 +164,7 @@ function Rules({ task, day, onWord }: {
 }) {
   const body = bodyOf(task);
   const rules = (body.rules as string[] | undefined) ?? [];
-  const questions = (body.questions as { de?: string; q?: string; options?: string[]; answer?: string }[] | undefined) ?? [];
+  const questions = (body.questions as { de?: string; q?: string; en?: string; options?: unknown[]; answer?: string }[] | undefined) ?? [];
   const [picked, setPicked] = useState<Record<number, string>>({});
   return (
     <Head instructionDe={task.instruction_de} instructionEn={task.instruction_en} day={day}>
@@ -176,15 +176,21 @@ function Rules({ task, day, onWord }: {
       {questions.map((question, qi) => (
         <div key={qi} className="question">
           <GermanText text={question.de ?? question.q ?? ""} onWord={onWord} />
-          {(question.options ?? []).map((option) => (
-            <button key={option} type="button"
-                    className={`optbtn ${picked[qi] ? (option === question.answer ? "is-right"
-                      : option === picked[qi] ? "is-wrong" : "") : ""}`}
-                    disabled={Boolean(picked[qi])}
-                    onClick={() => setPicked((p) => ({ ...p, [qi]: option }))}>
-              {option}
-            </button>
-          ))}
+          {question.en ? <p className="opt__en">{question.en}</p> : null}
+          {(question.options ?? []).map((option, oi) => {
+            const label = bilingualOf(option);
+            const value = label.de;
+            return (
+              <button key={`${value}-${oi}`} type="button"
+                      className={`optbtn ${picked[qi] ? (value === question.answer ? "is-right"
+                        : value === picked[qi] ? "is-wrong" : "") : ""}`}
+                      disabled={Boolean(picked[qi])}
+                      onClick={() => setPicked((p) => ({ ...p, [qi]: value }))}>
+                <span className="opt__de">{label.de}</span>
+                {label.en ? <span className="opt__en">{label.en}</span> : null}
+              </button>
+            );
+          })}
         </div>
       ))}
     </Head>
@@ -196,7 +202,7 @@ function Passage({ task, day, onWord }: {
   day?: number; onWord: (w: string) => void;
 }) {
   const body = bodyOf(task);
-  const questions = (body.questions as { de?: string; q?: string; options?: string[]; answer?: string }[] | undefined) ?? [];
+  const questions = (body.questions as { de?: string; q?: string; en?: string; options?: unknown[]; answer?: string }[] | undefined) ?? [];
   const [picked, setPicked] = useState<Record<number, string>>({});
   return (
     <Head instructionDe={task.instruction_de ?? "Lesen Sie den Text."}
@@ -205,15 +211,21 @@ function Passage({ task, day, onWord }: {
       {questions.map((question, qi) => (
         <div key={qi} className="question">
           <GermanText text={question.de ?? question.q ?? ""} onWord={onWord} />
-          {(question.options ?? []).map((option) => (
-            <button key={option} type="button"
-                    className={`optbtn ${picked[qi] ? (option === question.answer ? "is-right"
-                      : option === picked[qi] ? "is-wrong" : "") : ""}`}
-                    disabled={Boolean(picked[qi])}
-                    onClick={() => setPicked((p) => ({ ...p, [qi]: option }))}>
-              {option}
-            </button>
-          ))}
+          {question.en ? <p className="opt__en">{question.en}</p> : null}
+          {(question.options ?? []).map((option, oi) => {
+            const label = bilingualOf(option);
+            const value = label.de;
+            return (
+              <button key={`${value}-${oi}`} type="button"
+                      className={`optbtn ${picked[qi] ? (value === question.answer ? "is-right"
+                        : value === picked[qi] ? "is-wrong" : "") : ""}`}
+                      disabled={Boolean(picked[qi])}
+                      onClick={() => setPicked((p) => ({ ...p, [qi]: value }))}>
+                <span className="opt__de">{label.de}</span>
+                {label.en ? <span className="opt__en">{label.en}</span> : null}
+              </button>
+            );
+          })}
         </div>
       ))}
     </Head>

@@ -408,6 +408,11 @@ h2{margin:0 0 var(--s1); font-family:var(--font-display);
 .composer{flex:none; padding:var(--s4) var(--s5) var(--s5);
   background:var(--chrome); border-top:1px solid var(--line);
   backdrop-filter:blur(20px) saturate(1.6); -webkit-backdrop-filter:blur(20px) saturate(1.6)}
+.composer__targets{display:flex; flex-wrap:wrap; gap:var(--s2); list-style:none;
+  margin:0 0 var(--s3); padding:0}
+.composer__targets li{background:var(--surface); border:1px solid var(--line);
+  border-radius:var(--r-md); padding:6px 10px}
+.composer__options{display:grid; gap:var(--s2); margin:0 auto var(--s3); max-width:1100px}
 .composer__meta{display:flex; align-items:center; gap:var(--s3); margin-bottom:var(--s3);
   font-size:var(--t-xs); color:var(--ink-3); font-variant-numeric:tabular-nums}
 .composer__bar{flex:1; height:4px; background:rgba(255,255,255,.07);
@@ -584,6 +589,9 @@ h2{margin:0 0 var(--s1); font-family:var(--font-display);
   box-shadow:0 0 24px -8px rgba(255,158,61,.6)}
 .exam__instruction{font-size:15.5px; font-weight:500; line-height:1.55;
   border-left:3px solid var(--saffron); padding-left:var(--s3); margin:0 0 var(--s5)}
+.exam__instruction:has(+ .exam__en){margin-bottom:4px}
+.exam__en{display:block; margin:0 0 var(--s5); padding-left:calc(var(--s3) + 3px);
+  color:var(--ink-2); font-size:14.5px; line-height:1.45}
 
 /* ---- Lesen Teil 3: ads and matching */
 .ads{display:grid; gap:var(--s3); grid-template-columns:repeat(auto-fit,minmax(232px,1fr));
@@ -634,6 +642,9 @@ h2{margin:0 0 var(--s1); font-family:var(--font-display);
 .optbtn.is-on{border-color:var(--saffron); background:rgba(255,158,61,.12)}
 .optbtn.is-right{border-color:var(--jade); background:rgba(51,214,139,.12)}
 .optbtn.is-wrong{border-color:var(--rose); background:rgba(255,107,122,.12)}
+.opt__de{display:block}
+.opt__en{display:block; margin-top:4px; color:var(--ink-2); font-size:13.5px;
+  font-weight:450; line-height:1.4}
 
 /* ---- Hören */
 .listen{display:flex; align-items:center; gap:var(--s4); margin:var(--s2) 0 var(--s5)}

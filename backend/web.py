@@ -432,10 +432,13 @@ def story_today(conn: Db, day: int | None = None) -> dict[str, Any]:
     """Today's episode, opened with its first line if it is new."""
     episode = story.open_day(conn, day)
     plan = storyplan.day_plan(episode.day_number) or {}
+    pairs = story.episode_pairs(plan)
     return {
         "mission": plan.get("main_mission_en", ""),
         "side_missions": plan.get("side_missions", []),
         "title_en": plan.get("title_en", ""),
+        "targets": pairs["targets"],
+        "options": pairs["options"],
         # The ending is the reward for finishing the day; not shown before.
         "cliffhanger": plan.get("cliffhanger_en", "") if episode.complete else "",
         "day_number": episode.day_number,

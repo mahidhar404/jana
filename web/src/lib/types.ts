@@ -58,6 +58,12 @@ export interface Health {
 
 // --------------------------------------------------------------------- story
 
+/** German with the English a beginner needs under it. */
+export interface BilingualLine {
+  de: string;
+  en: string;
+}
+
 export interface StoryTurn {
   speaker: "npc" | "learner";
   de: string;
@@ -88,6 +94,10 @@ export interface Story {
   side_missions: { title_en: string; task_en: string }[];
   /** How the day ends. Sent only once the day is complete. */
   cliffhanger: string;
+  /** Suggested replies. Empty until the episode payload includes them. */
+  options?: BilingualLine[];
+  /** Words this day is aiming at. Empty until the episode payload includes them. */
+  targets?: BilingualLine[];
 }
 
 export interface SpeakResult {
