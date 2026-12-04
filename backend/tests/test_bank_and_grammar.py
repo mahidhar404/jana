@@ -134,7 +134,3 @@ class TestGrammarScheduling(unittest.TestCase):
         rebuild(self.conn)
         assert self.conn.execute("SELECT count(*) FROM item_state").fetchone()[0] == 0
         assert self.conn.execute("SELECT count(*) FROM grammar_state").fetchone()[0] == 1
-
-
-if __name__ == "__main__":
-    unittest.main()

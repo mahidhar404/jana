@@ -133,7 +133,3 @@ class TestTargetDetection(unittest.TestCase):
         ).fetchall()
         lex = lexicon.build(self.conn)
         assert tutor.detect_targets("Ich esse Brot.", rows, lex) == []
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -142,7 +142,3 @@ class TestWortlistePrincipalParts(unittest.TestCase):
         verbs = [i for i in items if i["pos"] == "verb"]
         assert len(verbs) >= 1
         assert "läuft" in verbs[0]["principal_parts"]
-
-
-if __name__ == "__main__":
-    unittest.main()

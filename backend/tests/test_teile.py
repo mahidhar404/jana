@@ -88,7 +88,3 @@ class TestFormatShapes(unittest.TestCase):
     def test_formal_register_is_required_in_schreiben_teil3(self) -> None:
         source = inspect.getsource(teile.schreiben_teil3)
         assert "'Sie'" in source
-
-
-if __name__ == "__main__":
-    unittest.main()

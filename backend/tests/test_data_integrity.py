@@ -117,10 +117,6 @@ class TestLookupResolvesToTheRightWord(unittest.TestCase):
         assert found["fährst"] == "to drive"
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestPluralNotation(unittest.TestCase):
     """The learner must see the German word, not the Goethe shorthand for it.
 

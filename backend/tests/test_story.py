@@ -117,10 +117,6 @@ class TestDayPersistence(unittest.TestCase):
         assert not day.complete
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class TestExchangeIsTwoPhases(unittest.TestCase):
     """The learner's line and the reply are separate calls, on purpose.
 

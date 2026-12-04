@@ -103,10 +103,6 @@ class TestFallbackDiscipline(unittest.TestCase):
         assert set(state["ready"]) == {"ffmpeg", "whisper", "model"}
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 def test_a_failing_media_tool_raises_with_its_message(tmp_path: Path) -> None:
     with pytest.raises(audio.MediaError, match="no output written|No such file|not installed"):
         audio.to_wav(tmp_path / "missing.mp4", tmp_path / "out.wav")

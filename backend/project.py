@@ -97,6 +97,16 @@ def apply(conn: sqlite3.Connection, ts: str, kind: str, p: dict[str, Any]) -> No
             ),
         )
     elif kind == "story_turn":
+        # The first event to use a day's ordinal keeps it. Events 26-28 of the real
+        # log are a test's three lines, written to data/chroma by a runner that
+        # skipped conftest.py, at ordinals 1-3 of day 1; sorted by ord they ran
+        # through the planned opening. The log cannot drop them, so the
+        # projection does. Live turns take max(ord) + 1 (story._next_ord), so a
+        # real line never collides.
+        if conn.execute(
+            "SELECT 1 FROM story_turn WHERE day_id = ? AND ord = ?", (p["day"], p["ord"])
+        ).fetchone():
+            return
         conn.execute(
             """INSERT INTO story_turn (day_id, ord, speaker, de, en, learner_input,
                    input_lang, correction, provenance, validated, created_at)

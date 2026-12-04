@@ -218,7 +218,3 @@ class TestJourneyMap(unittest.TestCase):
     def test_a_day_completes_in_a_session_not_a_marathon(self) -> None:
         assert story.TURNS_PER_DAY >= 8
         assert story.TURNS_PER_DAY <= 12
-
-
-if __name__ == "__main__":
-    unittest.main()

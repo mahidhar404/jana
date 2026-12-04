@@ -145,3 +145,29 @@ def test_publish_sends_changed_content_back_without_reembedding_the_rest(
     readmodel.publish(conn, ("words",))
     assert embedded == ["Milch — milk"]  # only the new word
     assert store.get("words", ids=["word:1"])[0]["metadata"]["cefr"] == "A2"
+
+
+def test_a_reused_ordinal_does_not_rewrite_the_scene(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # The real log's events 26-28: a stray line at an ordinal the opening holds.
+    _content()
+    story_fixtures.write_bible()
+    story_fixtures.write_day(1)
+    monkeypatch.setenv("JANA_DB", str(tmp_path / "live.db"))
+    live = db.connect()
+    opening = [t.de for t in story.open_day(live, 1).turns]
+    story._save_turn(live, 1, 1, story.Turn("npc", "Guten Morgen.", validated=True))
+
+    monkeypatch.setenv("JANA_DB", str(tmp_path / "replayed.db"))
+    replayed = db.connect()
+    for conn in (live, replayed):
+        rows = conn.execute("SELECT id FROM story_day WHERE day_number = 1").fetchone()
+        assert [
+            t.de
+            for t in story._load(
+                conn, conn.execute("SELECT * FROM story_day WHERE id = ?", (rows[0],)).fetchone()
+            ).turns
+        ] == opening
+    # The next real line goes after the opening, not into it.
+    assert story._next_ord(replayed, 1) == len(opening) + 1

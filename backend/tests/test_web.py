@@ -161,7 +161,3 @@ class TestApi(unittest.TestCase):
         assert l_res.get("text")
         h_res = self.client.get("/api/hoeren?teil=3").json()
         assert h_res.get("text")
-
-
-if __name__ == "__main__":
-    unittest.main()

@@ -103,7 +103,3 @@ class TestSemanticStore(unittest.TestCase):
         assert "model" in columns
         indexes = conn.execute("SELECT sql FROM sqlite_master WHERE name='embedding'").fetchone()[0]
         assert "UNIQUE (kind, ref_id, model)" in indexes
-
-
-if __name__ == "__main__":
-    unittest.main()

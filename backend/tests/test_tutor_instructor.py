@@ -139,7 +139,3 @@ class TestInstructorWebApi(unittest.TestCase):
         res = self.client.post("/api/explain", json={"text": "Ich lese ein Buch."}).json()
         assert "explanation unavailable" in res["error"]
         assert res["key_rule"] == ""
-
-
-if __name__ == "__main__":
-    unittest.main()

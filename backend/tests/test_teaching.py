@@ -62,7 +62,3 @@ class TestForgettingCurve(unittest.TestCase):
 
     def test_retrievability_is_the_target_at_one_stability(self) -> None:
         assert fsrs.retrievability(10.0, 10.0) == pytest.approx(0.9, abs=1e-6)
-
-
-if __name__ == "__main__":
-    unittest.main()
