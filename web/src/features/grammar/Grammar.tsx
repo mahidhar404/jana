@@ -204,7 +204,9 @@ function Exercise({
         <GermanText text={String(body.sentence ?? "")} onWord={onWord} />
         <p className="ginstr">
           {String(body.instruction_de ?? "")}
-          <span className="muted"> — {String(body.instruction_en ?? "")}</span>
+          {body.instruction_en ? (
+            <span className="ginstr__en">{String(body.instruction_en)}</span>
+          ) : null}
         </p>
         <input className="field" value={answer} disabled={Boolean(result)}
                placeholder={copy.grammar.yourRewrite}

@@ -14,6 +14,10 @@
  * printed on the actual Goethe certificate and on the paper the candidate will
  * sit, so recognising them is part of the syllabus. English leads, German
  * follows in parentheses — teaching, not decoration.
+ *
+ * Everywhere else, a German line and its English meaning stack: German first,
+ * English underneath. The episode is how today's mission moves. The other
+ * activities are how today's words get practiced.
  */
 
 export const copy = {
@@ -35,42 +39,44 @@ export const copy = {
     wordsToGo: (n: number) => `${n.toLocaleString()} words to B1`,
     day: (n: number) => `Day ${n}`,
     checkpoint: "Checkpoint",
-    locked: "Locked",
-    start: "START EPISODE",
-    resume: "CONTINUE",
-    replay: "PLAY AGAIN",
-    lockedHint: (n: number) => `Unlocks after day ${n - 1}`,
+    locked: "Ahead",
+    start: "Advance the mission",
+    resume: "Continue the mission",
+    replay: "Replay the mission",
+    lockedHint: (n: number) => `Opens after day ${n - 1}`,
     mission: "Today's mission:",
+    /** One line on the map: what a day is for. */
+    lead: "Speak today's mission, then practice the words it taught.",
     checkpointHint: "Exam format, real timing",
   },
 
   activities: {
     now: "Now",
-    fromDay: (n: number) => `From day ${n}`,
+    fromDay: (n: number) => `Words from day ${n}`,
     realRecording: "Real recording",
     catchUp: "Catch up",
     minutes: (n: number) => `~${n} min`,
     turns: (n: number) => `${n} turns`,
     newWords: (n: number) => `${n} new word${n === 1 ? "" : "s"}`,
     due: (n: number) => `${n} due`,
-    vocabulary: "Vocabulary",
+    vocabulary: "Today's words",
     vocabularyBlurb: (n: number, who: string) =>
-      `The ${n} word${n === 1 ? "" : "s"} of the scene with ${who}, drilled while they are fresh.`,
+      `Practice the ${n} word${n === 1 ? "" : "s"} from the scene with ${who}, while the story is still fresh.`,
     dueToday: "Due today",
     dueBlurb: (n: number, risk: number) =>
-      `${n} card${n === 1 ? "" : "s"} are due. ${risk} of them you are about to forget.`,
+      `Practice ${n} word${n === 1 ? "" : "s"} again. ${risk} of them you are about to forget.`,
     grammar: "Grammar",
-    grammarBlurb: "The rule that made today's sentences work.",
+    grammarBlurb: "Practice the rule that turned today's words into sentences.",
     goetheAudio: "Goethe audio",
-    episode: "Today's episode",
+    episode: "Today's mission",
     listening: "Listening",
-    listeningBlurb: "Hear the scene again — exam pace, exam format.",
+    listeningBlurb: "Practice today's words by ear — exam pace, exam format.",
     reading: "Reading",
-    readingBlurb: "The same words, in the shape Lesen will ask.",
+    readingBlurb: "Practice today's words in the shape Lesen will ask.",
     writing: "Writing",
-    writingBlurb: "Produce the scene. Coverage is marked above accuracy.",
+    writingBlurb: "Practice today's words in writing. Coverage is marked above accuracy.",
     speaking: "Speaking",
-    speakingBlurb: "Say it. The exam partner will not wait.",
+    speakingBlurb: "Practice today's words out loud. The exam partner will not wait.",
     checkpoint: "Checkpoint",
     emptyLocked: "This day is still ahead.",
   },
@@ -92,7 +98,7 @@ export const copy = {
     you: "You",
     sayIt: "Say it",
     placeholder: "Say something — English or German",
-    hint: "Type English and your character says it in German. Type German and it gets corrected.",
+    hint: "Each line advances today's mission. Type English and your character says it in German. Type German and it gets corrected.",
     listening: "Listening…",
     thinking: "Thinking…",
     theirTurn: "Tap to hear their reply",
@@ -105,11 +111,9 @@ export const copy = {
     corrected: "Corrected",
     youSaid: "You typed",
     speak: "Speak in German",
-    episodeComplete: "Episode complete",
+    episodeComplete: "Today's mission moved forward",
     sendFailed: "That did not send. Your line is still here.",
-    continueToActivities: "See what this unlocked",
-    showEnglish: "Show English",
-    hideEnglish: "Hide English",
+    continueToActivities: "Practice today's words",
   },
 
   codex: {
@@ -122,13 +126,13 @@ export const copy = {
     cast: "Cast",
     locations: "Locations",
     day: (n: number) => `Day ${n}`,
-    unwrittenDay: "Not written yet",
+    unwrittenDay: "Still ahead",
     stableFor: (days: number) =>
-      days >= 1 ? `${Math.round(days)}d stable` : "Learning",
-    neverSeen: "Locked",
-    unwritten: "The story has not been written yet. Run: uv run python -m backend.storyline build",
-    new: "New",
-    collected: (have: number, total: number) => `${have} of ${total} collected`,
+      days >= 1 ? `Stable for ${Math.round(days)} days` : "Learning",
+    neverSeen: "Not met yet",
+    unwritten: "Nothing from the story is here yet.",
+    new: "Just met",
+    collected: (have: number, total: number) => `${have} of ${total} words met`,
     tapToHear: "Tap to hear",
     fromDay: (n: number) => `First met on day ${n}`,
   },
