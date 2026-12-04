@@ -1,0 +1,106 @@
+import { render, screen } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { beforeEach, expect, it, vi } from "vitest";
+import { useApp } from "@/app/store";
+import { api } from "@/lib/api";
+import { copy } from "@/lib/copy";
+import type { SpeakResult, Story, StoryTurn } from "@/lib/types";
+import { Episode } from "./Episode";
+
+vi.mock("./Episode3D", () => ({ Episode3D: () => null }));
+
+vi.mock("@/lib/speech", () => ({
+  canListen: () => false,
+  listen: () => null,
+  say: () => Promise.resolve(),
+  stopSpeaking: () => {},
+  speak: () => Promise.resolve(),
+}));
+
+vi.mock("@/lib/api", () => ({
+  api: {
+    story: vi.fn(),
+    speak: vi.fn(),
+    reply: vi.fn(),
+  },
+}));
+
+const LINE = "Ich möchte eine Aufenthaltserlaubnis beantragen.";
+
+const story: Story = {
+  day_number: 1,
+  title: "Ankunft",
+  setting: "Flughafen BER",
+  npc: "Beamtin",
+  theme: "Ankommen",
+  status: "open",
+  turns: [],
+  turns_used: 0,
+  turns_target: 6,
+  complete: false,
+  title_en: "Arrival",
+  mission: "Get through passport control.",
+  side_missions: [],
+  cliffhanger: "",
+};
+
+function turn(de: string): StoryTurn {
+  return {
+    speaker: "learner",
+    de,
+    en: "I would like to apply for a residence permit.",
+    correction: "",
+    learner_input: de,
+    input_lang: "de",
+    ord: 1,
+    provenance: "remote",
+    validated: true,
+    new_words: [],
+  };
+}
+
+beforeEach(() => {
+  useApp.setState({ voice: true, transcript: false, tapped: null });
+  vi.mocked(api.story).mockReset();
+  vi.mocked(api.speak).mockReset();
+  vi.mocked(api.reply).mockReset();
+  vi.mocked(api.story).mockResolvedValue(story);
+});
+
+it("keeps the draft when the send fails", async () => {
+  vi.mocked(api.speak).mockRejectedValue(new Error("offline"));
+  const user = userEvent.setup();
+  render(<Episode day={1} />);
+  const input = await screen.findByPlaceholderText(copy.episode.placeholder);
+  await user.type(input, LINE);
+  await user.click(screen.getByRole("button", { name: copy.episode.sayIt }));
+  expect(await screen.findByRole("alert")).toHaveTextContent(copy.episode.sendFailed);
+  expect(input).toHaveValue(LINE);
+  expect(input).toBeEnabled();
+  expect(api.speak).toHaveBeenCalledTimes(1);
+  expect(api.speak).toHaveBeenCalledWith(LINE, 1);
+});
+
+it("clears the draft after the line is accepted", async () => {
+  const spoken: SpeakResult = {
+    turn: turn(LINE),
+    day_number: 1,
+    turns_used: 1,
+    turns_target: 6,
+  };
+  vi.mocked(api.speak).mockResolvedValue(spoken);
+  vi.mocked(api.reply).mockResolvedValue({
+    turn: { ...turn("Ihren Pass, bitte."), speaker: "npc" },
+    day_number: 1,
+    turns_used: 1,
+    turns_target: 6,
+  });
+  const user = userEvent.setup();
+  render(<Episode day={1} />);
+  const input = await screen.findByPlaceholderText(copy.episode.placeholder);
+  await user.type(input, LINE);
+  await user.click(screen.getByRole("button", { name: copy.episode.sayIt }));
+  expect(await screen.findByRole("button", { name: copy.episode.theirTurn })).toBeInTheDocument();
+  expect(input).toHaveValue("");
+  expect(screen.queryByRole("alert")).toBeNull();
+});

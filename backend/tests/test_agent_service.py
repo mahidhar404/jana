@@ -6,8 +6,9 @@ from collections.abc import Iterator
 
 import pytest
 
+from agent import trace
 from agent.stub import StubModel
-from backend import agent_service, explain, modules, story
+from backend import agent_service, explain, modules, store, story
 from backend.db import connect, init_db
 
 
@@ -90,3 +91,32 @@ def test_a_grade_is_totalled_from_the_four_criteria(conn, stub_model: StubModel)
 
 def test_use_routes_every_task_to_the_given_client(stub_model: StubModel) -> None:
     assert agent_service.authoring() is stub_model
+
+
+def test_a_stubbed_workshop_does_not_record_tool_rounds(stub_model: StubModel) -> None:
+    agent_service.write_day("Day brief", [], lambda _payload: None)
+    assert stub_model.tool_calls
+    assert store.counts()["model_calls"] == 0
+
+
+def test_write_day_tool_rounds_are_appended_to_model_calls(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """The story CLI never calls authoring(), so the tool client must record."""
+    agent_service.use(None)
+    trace.set_recorder(None)
+    stub = StubModel()
+    monkeypatch.setattr(agent_service.models, "load_dotenv", lambda: None)
+    monkeypatch.setattr(agent_service.models, "client_for", lambda _name: stub)
+
+    run = agent_service.write_day("Day 6 brief", [], lambda _payload: None)
+
+    assert run.error == "no reply queued"
+    assert store.counts()["model_calls"] == 1
+    metadatas = store.collection("model_calls").get(include=["metadatas"])["metadatas"]
+    assert metadatas
+    meta = metadatas[0]
+    assert meta is not None
+    assert meta["task"] == "DayPlan"
+    assert meta["prompt"] == "Day 6 brief"
+    assert meta["provider"] == "stub"

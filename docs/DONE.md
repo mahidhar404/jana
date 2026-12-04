@@ -22,7 +22,7 @@ Episode / Codex / Exam / Me screens.
 | `agent/storyteller.py` | Agentic RAG: research tools, then submit, with a hard cut after research rounds |
 | `backend/storyline.py` | Offline workshop: write → check → judge → head-to-head gate → keep or discard |
 | `backend/storyplan.py` | Hand-written 60-beat spine; reads the bible and day plans from Chroma |
-| `agent/trace.py` + `model_calls` | Every live model call is recorded for cost and for future Gemma training |
+| `agent/trace.py` + `model_calls` | Live calls and the story workshop's tool rounds are recorded for cost and for future Gemma training |
 | `train/` | Dataset builder, LoRA runner, eval gate, nightly job — code ready; local training stopped at your request |
 
 ## The sixty-day story
@@ -43,7 +43,9 @@ Episode / Codex / Exam / Me screens.
 
 - **Journey** shows each day's mission once unlocked; future days stay blank.
 - **Episode** opens from the stored plan; the mission sits above the composer.
+  A failed send leaves the typed line in the box.
 - **Flashcards** still schedule with FSRS; day vocabulary comes from the plan.
+  A failed grade stays on that card and says so.
 - **Codex** lists the bible's people and places; unmet ones show as `???`.
 - **Exam** modules stay day-anchored.
 - **Me** shows due / answered / tracked / exam-day forecast, and which of
@@ -94,9 +96,22 @@ Re-run on 4 December 2026 at `e6738fb` (title_de lexicon gate + ship review):
 - Web: `tsc --noEmit` and Vite build into `backend/static/app/`.
 - Lefthook refuses a commit that skips the checks.
 
+Re-run later the same day, after workshop `model_calls` recording and the
+failed-send / failed-grade fixes (LoRA not started, DeepSeek baseline not
+promoted, story `378216d` left as-is):
+
+- `npm run check`: ruff and pyright clean, **328 passed**, coverage **83.93%**.
+- Web: `tsc --noEmit`, **4 vitest** cases, Vite build into `backend/static/app/`.
+
 ## What deliberately was not done
 
-- Restarting LoRA training on this Mac.
+- Restarting LoRA training on this Mac. Mahi stopped it; this pass did not start it.
+- Promoting the DeepSeek correction run. The ten cases are still unverified.
+- Another story `improve`. `378216d` is on main and is waiting on keep-or-revert.
+- Tightening the live NPC proper-noun rule. The workshop already rejects a
+  capitalised word that is not in the cast; `lexicon.check` still lets one
+  through mid-sentence. That change would touch every live line.
+- Exam, Me and Shell load errors. They still swallow a failed fetch.
 - Publishing adapters trained on purchased course audio.
 - Rewriting every SQL-reading module into pure Python over events (the read
   model was the chosen answer — see DECISIONS).

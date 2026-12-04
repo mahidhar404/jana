@@ -59,9 +59,10 @@ beside it once Mahi has said to commit. A new finding becomes a new box with the
 - [x] Model calls that go through `authoring()` are recorded in Chroma (`model_calls`):
       task, model, prompt, output, passed the checks or not, latency, tokens. The live
       app, the judge and the comparison use that path. This is also Gemma's training data
-- [ ] The story workshop's `write_day` uses `tool_client()`, which does not install the
-      recorder, so those DeepSeek tool rounds are absent from `model_calls` (found
-      4 December). Judge and compare, which call `authoring()`, are recorded
+- [x] The story workshop's `write_day` uses `tool_client()`. That path installs
+      the same Chroma recorder as `authoring()`, so DeepSeek tool rounds are
+      appended to `model_calls`. Judge and compare, which call `authoring()`,
+      were already recorded. A test stub still does not record
 - [x] The correction eval re-run on DeepSeek, the model now actually serving
       (`uv run -m evals run --model deepseek --k 5`). Today's completed run is
       `evals/runs/2026-12-04T104943+0000-deepseek-deepseek-chat.json`: 10 cases,
@@ -124,10 +125,10 @@ store. Keeping a failed send or grade on screen is still open.
 - [x] Codex (people and places from the cast; unmet as "???")
 - [x] Exam (Lesen, Hören, Schreiben, Sprechen), each activity tied to its day
 - [x] Me (progress that can go down; DeepSeek and Gemma status)
-- [ ] A failed episode send keeps the draft (today `Episode.tsx` clears it before
-      `api.speak` returns). A failed flashcard grade stays on that card (today
-      `Flashcards.tsx` swallows the error and advances). Exam, Me and Shell also swallow
-      load errors (found 4 December)
+- [x] A failed episode send keeps the draft (`Episode.tsx` clears it only after
+      `api.speak` succeeds). A failed flashcard grade stays on that card and is
+      shown (`Flashcards.tsx` no longer swallows the error and advances)
+- [ ] Exam, Me and Shell still swallow load errors (found 4 December)
 
 ## Step 6. Fine-tuning Gemma (brought forward by Mahi, 4 December)
 
@@ -178,4 +179,5 @@ store. Keeping a failed send or grade on screen is still open.
 | 4 Dec | All 60 days written and exported to `context/story.md` (mean 0.80). `model_calls` collection live. Screens on the new store. Docs/hooks for Chroma. `npm run check` green (326 tests, 83% coverage). Local LoRA still deferred per Mahi | Mahi story review; optional `improve` pass; DeepSeek eval baseline once cases are verified; fine-tune decision |
 | 4 Dec | DeepSeek correction eval k=5 already on disk (`evals/runs/2026-12-04T104943+0000-deepseek-deepseek-chat.json`, commit `4f8bb39` dirty). 10 unverified cases, 50 attempts: pass rate 96%, pass-all-k 90%, schema validity 100%, detection precision/recall 100%, correction accuracy 100%, rule accuracy 95%, false-alarm rate 0%, mean latency 891 ms. Both misses are `prep-002` (`PREP_DAT_FIXED`): sentence `Ich gehe zur Schule.` accepted, rule id `PREP_CONTRACTION`. Gate exit 1: no baseline file for `deepseek:deepseek-chat`. Committed baseline remains the Gemma run (same case sha `8b6925019621`, unverified pass rate 90%, schema validity 100%, mean latency 1,249 ms). Thresholds unchanged | Verify the ten cases, commit a clean tree, then `evals baseline` for DeepSeek |
 | 4 Dec | `npm run check` green: 326 tests, 83.74% coverage, web build. Day titles go through the vocabulary check. STATUS matches Chroma, DeepSeek/Gemma and the sixty-day story. Mahi story review still open. The DeepSeek k=5 run was not promoted | Mahi reads `context/story.md`; record workshop tool rounds in `model_calls`; keep a failed send or grade on screen |
-| 4 Dec | Story `improve` pass: days 6/8/27/45/46 plus current weakest 36/3/37/2/35. Champions replaced on 6, 36, 3, 35. Mean 0.8069 → 0.8096. New weakest: 37, 2, 44, 1, 29. `context/story.md` re-exported | Mahi story review; further `improve` on remaining weak days if wanted |
+| 4 Dec | Story `improve` pass: days 6/8/27/45/46 plus current weakest 36/3/37/2/35. Champions replaced on 6, 36, 3, 35. Mean 0.8069 → 0.8096. New weakest: 37, 2, 44, 1, 29. `context/story.md` re-exported. That commit is `378216d` and is `origin/main`. Further story rewrites are on hold until keep-or-revert | Mahi story review; do not run another `improve` until that hold is decided |
+| 4 Dec | Workshop tool rounds append to `model_calls`. A failed episode send keeps the draft; a failed flashcard grade stays on the card. Local LoRA was not started. DeepSeek baseline was not promoted. The live NPC proper-noun rule is still the lenient one | Mahi reads the story; verify the ten correction cases before any DeepSeek baseline; NPC name rule when you want it |

@@ -205,3 +205,16 @@ not run against live `data/chroma/`.
 
 Full `npm run check`, evals, live DeepSeek story `improve`, the running app.
 Hooks `selftest.sh` not run.
+
+## Follow-up the same day
+
+The findings above stay as they were when this review was written. Later the
+same day, still without a LoRA run and without promoting the DeepSeek baseline:
+
+- `tool_client()` installs the `model_calls` recorder on the live workshop path.
+- A failed episode send keeps the draft. A failed flashcard grade stays on the
+  card and is shown. Exam, Me and Shell load errors are still swallowed.
+- The live NPC proper-noun rule is unchanged.
+- `378216d` is on `origin/main`. Further story rewrites stay on hold for
+  keep-or-revert.
+- `npm run check`: 328 passed, coverage 83.93%, plus 4 web vitest cases.

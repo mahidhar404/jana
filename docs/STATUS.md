@@ -36,8 +36,9 @@ with hot reload on 5180.
 | Training | `train/` is ready. No adapter has been kept. Do not start LoRA on this Mac unless Mahi asks |
 
 `model_calls` records calls that go through `authoring()` (the live app, the
-judge, the comparison). The workshop's `write_day` uses `tool_client()` and does
-not record those tool rounds yet.
+judge, the comparison) and the workshop's `write_day` tool rounds.
+`tool_client()` installs the same recorder when it builds the live DeepSeek
+client. A test stub does not write those rounds.
 
 Ignored, and not to be committed: `.env`, `data/chroma/`, `data/models/`,
 `data/train/`, `data/story_build*.log`, `evals/runs/`.
@@ -51,6 +52,12 @@ Ignored, and not to be committed: `.env`, `data/chroma/`, `data/models/`,
 The spine is code (`backend/storyplan.py`). The bible and the days are DeepSeek's,
 kept only when the vocabulary check passes and the judge prefers the new version.
 Day titles go through that same check. Mahi has not reviewed the story yet.
+
+`origin/main` includes `378216d` (days 6, 36, 3 and 35 replaced; mean 0.8069 →
+0.8096). Day 6 in `context/story.md` is score 0.775, version 3. That commit is
+on hold for keep-or-revert. Do not run another `improve` or edit the story
+until that decision is made. The working tree does not carry a second,
+uncommitted copy of day 6.
 
 ## The evals
 
@@ -103,24 +110,25 @@ The pre-reset SQLite file, if kept, is
 - **Agent.** DeepSeek and Gemma only, schemas, instruction files, a stub model.
   The backend reaches them only through `backend/agent_service.py`. The story
   agent (`agent/storyteller.py`) researches with tools, then submits.
-- **Checks.** ruff and pyright are clean. 326 tests pass, coverage 83.74%,
-  nothing excluded. The web app type-checks and builds. Lefthook runs `npm run
-  check` before every commit.
+- **Checks.** ruff and pyright are clean. 328 tests pass, coverage 83.93%,
+  nothing excluded. The web app type-checks, four vitest cases cover a failed
+  episode send and a failed flashcard grade, and the production bundle builds.
+  Lefthook runs `npm run check` before every commit.
 - **Answers stay on the server** for typed questions: session questions, the
   grammar drills, and dictation of a real recording.
 
 ## Open now
 
 - **(Mahi)** Read the sixty beats, `agent/instructions/story_judge.md`, and
-  `context/story.md`. The story is a draft until you do.
-- Workshop `write_day` tool rounds are not written to `model_calls`.
-- A failed episode send drops the draft; a failed flashcard grade is swallowed
-  and the card advances.
+  `context/story.md`. The story is a draft until you do. `378216d` stays until
+  you say keep or revert; no further story rewrite until then.
 - The live NPC check still lets a capitalised mid-sentence word through as a
-  name. The workshop does not.
+  name. The workshop does not. Left as it is: changing `lexicon.check` would
+  affect every live line, not only the workshop.
+- Exam, Me and Shell still swallow load errors.
 - The ten correction cases are unverified. Do not promote the DeepSeek run
   until they are.
-- Local LoRA stays stopped until Mahi asks for a training pass.
+- Local LoRA stays stopped. It was not started in this pass.
 
 ## Open questions for Mahi
 

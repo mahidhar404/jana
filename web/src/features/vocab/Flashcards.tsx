@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useApp } from "@/app/store";
 import { api } from "@/lib/api";
 import { copy } from "@/lib/copy";
@@ -26,10 +26,13 @@ export function Flashcards({ day }: { day?: number }) {
   const [flipped, setFlipped] = useState(false);
   const [article, setArticle] = useState<Gender | null>(null);
   const [done, setDone] = useState(0);
+  const [gradeError, setGradeError] = useState(false);
+  const saving = useRef(false);
 
   const load = useCallback(() => {
     api.flashcards(day, 20).then((list) => {
       setCards(list); setIndex(0); setFlipped(false); setArticle(null); setDone(0);
+      setGradeError(false);
     }).catch(() => setCards([]));
   }, [day]);
 
@@ -40,8 +43,17 @@ export function Flashcards({ day }: { day?: number }) {
   const canFlip = !needsArticle || article != null;
 
   const grade = useCallback(async (value: Grade) => {
-    if (!card) return;
-    await api.grade(card.item_id, value).catch(() => {});
+    if (!card || saving.current) return;
+    saving.current = true;
+    setGradeError(false);
+    try {
+      await api.grade(card.item_id, value);
+    } catch {
+      setGradeError(true);
+      saving.current = false;
+      return;
+    }
+    saving.current = false;
     setDone((n) => n + 1);
     setFlipped(false);
     setArticle(null);
@@ -120,6 +132,9 @@ export function Flashcards({ day }: { day?: number }) {
         </div>
       </div>
 
+      {gradeError ? (
+        <p className="warn" role="alert">{copy.vocab.gradeFailed}</p>
+      ) : null}
       {flipped ? (
         <div className="grades">
           {GRADES.map((g) => (

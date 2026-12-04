@@ -169,12 +169,16 @@ def tool_client() -> storyteller.ToolClient:
     """The model that can call tools: DeepSeek (Gemma's server does not do tools).
 
     A test's stub is used when it can call tools, so the story engine is tested
-    without the network.
+    without the network. The workshop calls this without `authoring()`, and
+    `authoring()` is otherwise the only place that installs the Chroma recorder.
+    `storyteller` already records each tool round; without the install those
+    records are a no-op and never reach `model_calls`.
     """
     current = _clients.get("default")
     if current is not None and hasattr(current, "chat_with_tools"):
         return current  # type: ignore[return-value]
     models.load_dotenv()
+    _install_recorder()
     return models.client_for("deepseek")  # type: ignore[return-value]
 
 

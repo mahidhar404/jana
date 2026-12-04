@@ -56,10 +56,11 @@ export function Episode({ day }: { day: number }) {
     const said = (text ?? draft).trim();
     if (!said || busy || pending || !story) return;
     setBusy(true);
-    setDraft("");
     setFailed(false);
     try {
       const mine = await api.speak(said, day);
+      // Clear only after the line is accepted. A failed send must keep the draft.
+      setDraft("");
       setStory((prev) => prev && {
         ...prev,
         turns: [...prev.turns, mine.turn],
@@ -187,8 +188,10 @@ export function Episode({ day }: { day: number }) {
                 </button>
               )}
             </div>
-            <p className="composer__hint">
-              {failed ? copy.status.failed : pending ? copy.episode.hint : copy.episode.hint}
+            <p className="composer__hint" role={failed ? "alert" : undefined}>
+              {failed
+                ? (draft.trim() ? copy.episode.sendFailed : copy.status.failed)
+                : copy.episode.hint}
             </p>
           </>
         )}

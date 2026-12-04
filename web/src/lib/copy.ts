@@ -106,6 +106,7 @@ export const copy = {
     youSaid: "You typed",
     speak: "Speak in German",
     episodeComplete: "Episode complete",
+    sendFailed: "That did not send. Your line is still here.",
     continueToActivities: "See what this unlocked",
     showEnglish: "Show English",
     hideEnglish: "Hide English",
@@ -143,6 +144,7 @@ export const copy = {
     remaining: (i: number, n: number) => `${i} / ${n}`,
     whichArticle: "Which article?",
     articleWas: (g: string) => `It's ${g}`,
+    gradeFailed: "That grade did not save. This card is still here.",
   },
 
   exam: {
