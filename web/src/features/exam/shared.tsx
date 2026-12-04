@@ -15,8 +15,12 @@ export function Head({
   return (
     <div className="panel">
       {day ? <p className="anchor">{copy.activities.fromDay(day)}</p> : null}
-      {instructionEn ? <p className="sub" style={{ marginBottom: 8 }}>{instructionEn}</p> : null}
-      {instructionDe ? <p className="exam__instruction">{instructionDe}</p> : null}
+      {instructionDe || instructionEn ? (
+        <div className="exam__pair">
+          {instructionDe ? <p className="exam__instruction">{instructionDe}</p> : null}
+          {instructionEn ? <p className="sub exam__en">{instructionEn}</p> : null}
+        </div>
+      ) : null}
       {children}
     </div>
   );
