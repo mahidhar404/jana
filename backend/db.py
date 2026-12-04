@@ -149,6 +149,7 @@ CREATE TABLE IF NOT EXISTS story_turn (
     correction   TEXT,
     provenance   TEXT,
     validated    INTEGER NOT NULL DEFAULT 0,
+    options      TEXT,                     -- JSON: constrained replies on an NPC line
     created_at   TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS story_turn_day_idx ON story_turn(day_id, ord);
@@ -349,6 +350,9 @@ LATE_COLUMNS = (
     ("exercise", "created_at", "TEXT"),
     ("exercise", "seen_count", "INTEGER DEFAULT 0"),
     ("exercise", "last_seen_at", "TEXT"),
+    # Constrained replies the character offers. Absent on turns written before
+    # the coach existed; the projector stores "[]" for those.
+    ("story_turn", "options", "TEXT"),
 )
 
 

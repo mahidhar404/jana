@@ -113,12 +113,17 @@ def syllabus_check(conn: sqlite3.Connection, *, strict_names: bool = False) -> C
     return lambda text: lexicon.check(text, allowed, strict_names=strict_names)
 
 
-def npc_line(conn: sqlite3.Connection, scene: Scene, history: str) -> Answer[NpcLine]:
-    return tasks.npc_line(authoring(), syllabus_check(conn, strict_names=True), scene, history)
+def npc_line(conn: sqlite3.Connection, scene: Scene) -> Answer[NpcLine]:
+    """The character's next line. DeepSeek first, Gemma only if that call fails.
+
+    The scene carries the storyline, the day's vocabulary, the transcript and
+    the target words not yet said. See `agent/instructions/npc.md`.
+    """
+    return tasks.npc_line(authoring(), syllabus_check(conn, strict_names=True), scene)
 
 
-def learner_line(conn: sqlite3.Connection, **scene: str) -> Answer[LearnerLine]:
-    return tasks.learner_line(authoring(), syllabus_check(conn), **scene)
+def learner_line(conn: sqlite3.Connection, scene: Scene, english: str) -> Answer[LearnerLine]:
+    return tasks.learner_line(authoring(), syllabus_check(conn), scene, english)
 
 
 def tutor_turn(conn: sqlite3.Connection, targets: str, conversation: Messages) -> Answer[TutorTurn]:

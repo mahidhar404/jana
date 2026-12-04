@@ -99,8 +99,8 @@ def apply(conn: sqlite3.Connection, ts: str, kind: str, p: dict[str, Any]) -> No
     elif kind == "story_turn":
         conn.execute(
             """INSERT INTO story_turn (day_id, ord, speaker, de, en, learner_input,
-                   input_lang, correction, provenance, validated, created_at)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                   input_lang, correction, provenance, validated, options, created_at)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 p["day"],
                 p["ord"],
@@ -112,6 +112,7 @@ def apply(conn: sqlite3.Connection, ts: str, kind: str, p: dict[str, Any]) -> No
                 p.get("correction", ""),
                 p.get("provenance", ""),
                 int(bool(p.get("validated"))),
+                json.dumps(p.get("options") or [], ensure_ascii=False),
                 ts,
             ),
         )
