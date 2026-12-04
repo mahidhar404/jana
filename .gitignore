@@ -1,27 +1,15 @@
 # Secrets. The DeepSeek keys live in .env; .env.example is the checked-in shape.
 .env
 
-# Derived state. `event` is the source of truth and the DB is rebuilt from it,
-# so shipping a 37 MB binary that goes stale on the next session is worse than
-# useless — it invites someone to commit a conflicting copy.
-data/jana.db
-data/jana.db-wal
-data/jana.db-shm
-data/archive/
-
-# The corpus and everything cut out of it. 110 GB of purchased course video and
-# Goethe exam material is not ours to redistribute, and the 188 MB of clips are
-# reproducible from it with `python -m jana.ingest.clips`.
+# Machine-local data. The contract is data/README.md.
+# Tracked: data/README.md and data/raw/.gitkeep. Nothing else under data/.
+# chroma/ and archive/ are learner history. models/, train/, raw/, clips/,
+# and work/ are weights, derived training data, or purchased media.
+data/*
+!data/README.md
+!data/raw/
 data/raw/*
 !data/raw/.gitkeep
-data/clips/
-data/work/
-# The Chroma workspace, the converted model and its adapters, the training data
-# (derived from purchased course material): this machine only.
-data/chroma/
-data/models/
-data/train/
-data/story_build*.log
 
 # Build output. `npm run build` in web/ regenerates it.
 backend/static/app/

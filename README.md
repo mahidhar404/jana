@@ -23,9 +23,12 @@ uv run -m evals run --model gemma --k 5      # or --model deepseek
 ## Read next
 
 - [`intent/intent.md`](intent/intent.md): what Jana is for, and how choices are made
+- [`docs/STRUCTURE.md`](docs/STRUCTURE.md): where the code and the data live
+- [`docs/README.md`](docs/README.md): the index of the docs
 - [`docs/SPEC.md`](docs/SPEC.md): what it does
 - [`docs/STATUS.md`](docs/STATUS.md): what is built, the eval baseline, rebuilding the data
 - [`docs/TECH_STACK.md`](docs/TECH_STACK.md) and [`docs/DECISIONS.md`](docs/DECISIONS.md): how and why
+- [`data/README.md`](data/README.md): what under `data/` stays on this machine
 - [`AGENTS.md`](AGENTS.md): for anyone, human or agent, working on the code
 
 ## License
@@ -33,5 +36,6 @@ uv run -m evals run --model gemma --k 5      # or --model deepseek
 [MIT](LICENSE), for the code in this repository. It does not cover what the ingest
 pipeline reads: the Goethe-Institut Wortliste and Modellsätze, and the course video the
 audio clips are cut from, remain under their own terms. None of that is distributed
-here. `data/` is empty by design, and anyone rebuilding the database supplies their own
-copies.
+here. Git tracks `data/README.md` and `data/raw/.gitkeep` and nothing else
+under `data/`. Learner history, Chroma, model weights, clips, and the corpus
+stay on the machine that built them.

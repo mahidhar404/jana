@@ -30,7 +30,10 @@ from agent.structured import Prompt, ask
 from backend import lexicon
 from backend.db import connect, init_db
 
-RESULTS = Path(__file__).resolve().parent / "bakeoff_v1.jsonl"
+# Appended run log. It lives with the other eval runs, which are gitignored,
+# so a bake-off does not grow a file inside the package. The first two
+# measurements are evals/baselines/bakeoff-v1.jsonl.
+RESULTS = Path(__file__).resolve().parent / "runs" / "bakeoff.jsonl"
 
 # Fixed prompts. Frozen so a score today is comparable with a score in December.
 PROMPTS = [
@@ -107,6 +110,7 @@ def main() -> None:
         f"{len(PROMPTS) * args.repeats} generations per model\n"
     )
     names = [m.strip() for m in args.models.split(",") if m.strip()] or [None]
+    RESULTS.parent.mkdir(exist_ok=True)
     with RESULTS.open("a") as handle:
         for name in names:
             started = time.perf_counter()

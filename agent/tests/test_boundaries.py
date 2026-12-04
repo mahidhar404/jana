@@ -41,3 +41,19 @@ def test_the_app_never_imports_the_evals() -> None:
 def test_only_models_and_embeddings_reach_a_provider_sdk() -> None:
     sdk_users = {p.name for p, names in imports("agent").items() if names & {"openai"}}
     assert sdk_users == {"models.py", "embeddings.py"}
+
+
+def test_context_imports_nothing_from_the_other_packages() -> None:
+    for path, names in imports("context").items():
+        assert not names & {"backend", "agent", "evals", "train"}, path
+
+
+def test_the_backend_and_the_agent_do_not_import_train() -> None:
+    for package in ("backend", "agent"):
+        for path, names in imports(package).items():
+            assert "train" not in names, path
+
+
+def test_only_the_bakeoff_imports_the_backend_from_evals() -> None:
+    importers = {p.name for p, names in imports("evals").items() if "backend" in names}
+    assert importers == {"bakeoff.py"}

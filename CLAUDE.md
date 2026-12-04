@@ -13,6 +13,8 @@ uv run pytest backend/tests/test_story.py --no-cov   # one file while working
 uv run -m evals run --model gemma --k 5         # the correction evals; or --model deepseek
 ```
 
+The directory map is `docs/STRUCTURE.md`. Machine-local files are `data/README.md`.
+
 FastAPI serves the **built** web app from `backend/static/app/`. A change in `web/src/`
 does not appear until `npm run check:web` (or `cd web && npm run build`) has run.
 

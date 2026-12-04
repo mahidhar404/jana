@@ -1,9 +1,9 @@
 #!/bin/bash
 # Blocks shell commands that would destroy something this project cannot rebuild.
 #
-# The event log and the corpus are the two irreplaceable assets here. Everything
-# else — the database, the clips, the derived tables — regenerates. These rules
-# protect what does not.
+# Learner history lives in data/chroma (and the pre-Chroma SQLite in
+# data/archive). The corpus and the clips are not in git either. These rules
+# protect what a checkout cannot rebuild.
 
 set -uo pipefail
 input=$(cat)
@@ -34,11 +34,12 @@ if grep -Eq '(cat|less|more|head|tail|bat|strings|xxd|od)[[:space:]]+[^|;]*\.env
 shape, or check a specific variable is set with: test -n \"\$ANTHROPIC_API_KEY\""
 fi
 
-# The corpus is 110 GB that took hours to download and is not in git.
-if grep -Eq 'rm[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*.*data/(raw|clips)' <<<"$cmd"; then
-  deny "That deletes ingested corpus data. data/raw is 110 GB not in git;
-data/clips is 378 minutes of aligned audio that took ~36 min of whisper to produce.
-If you genuinely mean to clear it, the user should run that command themselves."
+# The corpus, the clips, and the learner's history are not in git.
+if grep -Eq 'rm[[:space:]]+(-[a-zA-Z]+[[:space:]]+)*.*data/(raw|clips|chroma|archive)' <<<"$cmd"; then
+  deny "That deletes data this checkout cannot rebuild. data/chroma is the learner's
+history and the story store. data/archive is the pre-Chroma SQLite. data/raw is the
+corpus. data/clips is the aligned audio. If you genuinely mean to clear it, the user
+should run that command themselves."
 fi
 
 # Force-push rewrites published history on a public repository.
@@ -53,14 +54,17 @@ if grep -Eq 'git[[:space:]]+commit\b' <<<"$cmd" && grep -Eq '(--no-verify|[[:spa
 looks wrong, raise it with Mahi (docs/PROCESS.md)."
 fi
 
-# data/ must never enter git — corpus, derived DB, and clips cut from purchased video.
-# .gitignore already stops a plain `git add -A`, so what this really catches is the
-# deliberate override, `git add -f data/...`. Matching any staging command that names
-# data/ covers both without reasoning about flag order.
+# data/README.md and data/raw/.gitkeep are the only data paths that belong in git.
+# .gitignore already stops a plain `git add -A`. This catches `git add -f` and any
+# other staging command that names a private path. The two allowed paths are
+# stripped first, so a command that stages only those is let through.
 if grep -Eq 'git[[:space:]]+(add|stage)\b' <<<"$cmd" && grep -Eq 'data/' <<<"$cmd"; then
-  deny "data/ is gitignored deliberately: it holds the 110 GB corpus, a derived
-database that rebuilds from the event log, and 188 MB of clips cut from purchased
-course video that cannot be redistributed. Nothing under data/ belongs in the repo."
+  stripped=$(sed -E 's#data/README\.md##g; s#data/raw/\.gitkeep##g' <<<"$cmd")
+  if grep -Eq 'data/' <<<"$stripped"; then
+    deny "data/README.md and data/raw/.gitkeep are the only data paths that belong in
+git. Everything else under data/ is learner history (chroma, archive), the corpus,
+clips, model weights, or training data. See data/README.md."
+  fi
 fi
 
 exit 0
