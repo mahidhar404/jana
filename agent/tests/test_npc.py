@@ -133,6 +133,12 @@ def test_an_option_outside_the_syllabus_is_rejected_with_the_line() -> None:
     assert "Quanten" in stub.calls[1][-1]["content"]
 
 
+def test_a_scene_with_no_storyline_says_so() -> None:
+    stub = StubModel([{"de": "Hallo!", "en": "Hello!", "options": ["Ja.", "Nein."]}])
+    npc_line(stub, allow_all, Scene("Berlin", "Lena", "Reisen", "die Milch"))
+    assert "No written storyline for this day." in stub.calls[0][1]["content"]
+
+
 def test_an_empty_history_asks_the_character_to_open_on_the_mission() -> None:
     stub = StubModel([{"de": "Hallo!", "en": "Hello!", "options": ["Hallo!", "Ja."]}])
     scene = Scene("Berlin", "Lena", "Reisen", "", brief="Land at the airport.")

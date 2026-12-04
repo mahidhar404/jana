@@ -231,6 +231,43 @@ def test_review_words_are_the_bias_once_todays_words_are_said(tmp_path: Path) ->
     conn.close()
 
 
+def test_option_payloads_that_are_not_a_list_of_strings_are_dropped() -> None:
+    assert story._read_options(None) == []
+    assert story._read_options("not json") == []
+    assert story._read_options('"hello"') == []
+    assert story._read_options('["Ja.", 3, "Nein."]') == ["Ja.", "Nein."]
+
+
+def test_a_review_row_without_a_scene_is_not_a_target_word(tmp_path: Path) -> None:
+    conn = _day_with_milk(tmp_path)
+    day = story.open_day(conn, 1)
+    text, uncovered = story._vocabulary_for(
+        day, [{"lemma": "Wasser", "gender": "das", "sense_gloss_en": "water"}]
+    )
+    assert "Wasser" not in text
+    assert uncovered == ["die Milch"]
+    assert story._row_surface(1) is None
+    assert story._row_scene(1) is None
+    conn.close()
+
+
+def test_without_a_plan_an_earlier_scene_is_marked_as_review() -> None:
+    day = story.Day(1, 4, "Tag", "Berlin", "Berlin", "Lena", "Lena", "Reisen", "open")
+    text, uncovered = story._vocabulary_for(
+        day,
+        [
+            {
+                "lemma": "Wasser",
+                "gender": "das",
+                "sense_gloss_en": "water",
+                "from_scene": "Tag 1",
+            }
+        ],
+    )
+    assert "from an earlier day" in text
+    assert uncovered == ["das Wasser"]
+
+
 def test_without_a_plan_the_due_words_are_the_day_vocabulary() -> None:
     day = story.Day(1, 4, "Tag", "Berlin", "Berlin", "Lena", "Lena", "Reisen", "open")
     rows = [
