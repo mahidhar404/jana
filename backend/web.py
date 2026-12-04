@@ -28,7 +28,7 @@ learner.
 from __future__ import annotations
 
 import sqlite3
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
 from dataclasses import asdict
 from pathlib import Path
 from typing import Annotated, Any
@@ -427,10 +427,20 @@ def explain_sentence(conn: Db, payload: ExplainRequest) -> dict[str, Any]:
 
 
 # ------------------------------------------------------------------- story
+def _story_call[T](call: Callable[[], T]) -> T:
+    """Open a day from a route. A future day is a conflict, not a new event."""
+    try:
+        return call()
+    except story.DayLocked as exc:
+        raise HTTPException(409, str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(404, str(exc)) from exc
+
+
 @app.get("/api/story")
 def story_today(conn: Db, day: int | None = None) -> dict[str, Any]:
     """Today's episode, opened with its first line if it is new."""
-    episode = story.open_day(conn, day)
+    episode = _story_call(lambda: story.open_day(conn, day))
     plan = storyplan.day_plan(episode.day_number) or {}
     return {
         "mission": plan.get("main_mission_en", ""),
@@ -459,13 +469,13 @@ def story_say(conn: Db, payload: StorySay) -> dict[str, Any]:
     character is a separate request — see /api/story/reply.
     """
     session_id = payload.session_id or ensure_session(conn)
-    return story.speak(conn, payload.text, session_id, payload.day)
+    return _story_call(lambda: story.speak(conn, payload.text, session_id, payload.day))
 
 
 @app.post("/api/story/reply")
 def story_reply(conn: Db, payload: StoryReply) -> dict[str, Any]:
     """The other character's answer, fetched while the learner's line is playing."""
-    return story.reply(conn, payload.day)
+    return _story_call(lambda: story.reply(conn, payload.day))
 
 
 @app.get("/api/journey")

@@ -50,6 +50,10 @@ three short German lines he can tap (`options`). When he types English, the
 same three keep his sentence in the scene; they do not add a word he did not
 mean. The thought model lives in `agent/instructions/npc.md`.
 
+A day the learner has not reached is not opened. The map's lock and the API
+agree: the next day is written into the log only after this one has its
+learner turns.
+
 Everything he does in a day is an event (`day_opened`, `story_turn`); the
 `story_day`, `story_turn` and `story_vocab` tables are their projection.
 """
@@ -81,6 +85,13 @@ from backend.tutor import detect_targets
 # Twelve learner turns is about fifteen minutes and is what the activity
 # card already advertised.
 TURNS_PER_DAY = 12
+
+# One still-unused target per NPC line, while any remain. The opening is
+# already required to spend half the day's words; the live replies spend the
+# rest. Asking for all of them in one line turns the character into a word
+# list, and "if you can" was measured to spend none (day 1, 4 Dec 2026: eight
+# words in the prompt, zero in the reply).
+UNUSED_PER_LINE = 1
 
 # How many days after first meeting a word the story brings it back.
 #
@@ -259,8 +270,62 @@ def linked_items(conn: sqlite3.Connection, german: str) -> list[int]:
     return sorted(ids)
 
 
+def word_used(lemma: str, german: str) -> bool:
+    """Whether a lemma appears in the German, including an inflected form.
+
+    The article is not the word. A diminutive is a different lemma: Brötchen
+    does not count as Brot.
+    """
+    skipped = {"der", "die", "das", "sich"}
+    words = [part for part in lemma.split() if part.casefold() not in skipped]
+    if not words:
+        return False
+    head = frozenset({lexicon.fold_word(words[-1])})
+    return any(lexicon.is_known(token, head) for token in lexicon.WORD.findall(german))
+
+
+class DayLocked(Exception):
+    """A day past the one he is on must not be written into the log.
+
+    The map already refuses the tap. `GET /api/story?day=N` used to append
+    `day_opened` for any N, so the request itself skipped ahead.
+    """
+
+    def __init__(self, day: int, next_day: int | None) -> None:
+        self.day = day
+        self.next_day = next_day
+        detail = f"day {day} is locked"
+        if next_day is not None:
+            detail = f"{detail}; day {next_day} opens next"
+        super().__init__(detail)
+
+
+def count_learner_turns(conn: sqlite3.Connection, day_id: int) -> int:
+    """His own lines. A planned opening line given to his character does not count."""
+    return conn.execute(
+        """SELECT count(*) FROM story_turn
+           WHERE day_id = ? AND speaker = 'learner' AND coalesce(provenance, '') != ?""",
+        (day_id, STORY),
+    ).fetchone()[0]
+
+
+def _next_unopened(conn: sqlite3.Connection) -> int | None:
+    """The first day that does not exist yet, once every earlier day is finished."""
+    rows = conn.execute("SELECT id, day_number FROM story_day").fetchall()
+    by_number = {int(row["day_number"]): int(row["id"]) for row in rows}
+    for number in range(1, storyplan.DAYS + 1):
+        day_id = by_number.get(number)
+        if day_id is None:
+            return number
+        if count_learner_turns(conn, day_id) < TURNS_PER_DAY:
+            return None
+    return None
+
+
 def open_day(conn: sqlite3.Connection, day_number: int | None = None) -> Day:
     """Today's episode, opened with its planned scene if it does not exist yet."""
+    if day_number is not None and not 1 <= day_number <= storyplan.DAYS:
+        raise ValueError(f"day {day_number} is outside the story")
     row = (
         conn.execute(
             "SELECT * FROM story_day WHERE status = 'open' ORDER BY day_number DESC LIMIT 1"
@@ -270,8 +335,15 @@ def open_day(conn: sqlite3.Connection, day_number: int | None = None) -> Day:
     )
 
     if row is None:
-        highest = conn.execute("SELECT coalesce(max(day_number), 0) FROM story_day").fetchone()[0]
-        number = day_number or highest + 1
+        allowed = _next_unopened(conn)
+        if day_number is None:
+            if allowed is None:
+                raise DayLocked(storyplan.DAYS, None)
+            number = allowed
+        elif allowed != day_number:
+            raise DayLocked(day_number, allowed)
+        else:
+            number = day_number
         scene = storyplan.scene(number)
         targets = _targets(conn, day_number=number)
         opened = {
@@ -299,6 +371,23 @@ def open_day(conn: sqlite3.Connection, day_number: int | None = None) -> Day:
     return day
 
 
+def _within_vocabulary(german: str, allowed: frozenset[str]) -> bool:
+    """The workshop's bar: one unfamiliar word may stand, a second may not.
+
+    A capitalised word that is not a cast or place name counts. Stamping
+    `validated=True` without this would speak a day that reached Chroma
+    some other way as if the workshop had checked it.
+    """
+    report = lexicon.check(german, allowed)
+    hard = set(report.unknown) | set(report.proper_nouns)
+    return len(hard) <= lexicon.TOLERATED_NEW_WORDS
+
+
+def _story_words(conn: sqlite3.Connection) -> frozenset[str]:
+    names = {lexicon.fold_word(name) for name in storyplan.names() | {storyplan.CITY}}
+    return lexicon.build(conn) | names
+
+
 def _opening(conn: sqlite3.Connection, day: Day) -> list[Turn]:
     """The planned opening lines, written and checked by the story workshop.
 
@@ -309,17 +398,23 @@ def _opening(conn: sqlite3.Connection, day: Day) -> list[Turn]:
     if not plan:
         return [_npc_turn(conn, day, [])]
     people = storyplan.cast()
-    return [
-        Turn(
-            "learner" if line["speaker"] == "learner" else "npc",
-            line["de"],
-            line["en"],
-            provenance=STORY,
-            validated=True,
+    allowed = _story_words(conn)
+    turns: list[Turn] = []
+    for line in plan["opening"]:
+        speaker = line["speaker"]
+        if speaker != "learner" and speaker not in people:
+            continue
+        german = line["de"]
+        turns.append(
+            Turn(
+                "learner" if speaker == "learner" else "npc",
+                german,
+                line["en"],
+                provenance=STORY,
+                validated=_within_vocabulary(german, allowed),
+            )
         )
-        for line in plan["opening"]
-        if line["speaker"] == "learner" or line["speaker"] in people
-    ]
+    return turns
 
 
 def _load(conn: sqlite3.Connection, row: sqlite3.Row) -> Day:

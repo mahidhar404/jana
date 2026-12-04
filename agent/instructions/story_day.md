@@ -12,7 +12,7 @@ What a good day does:
 - It continues exactly from yesterday's ending and keeps every fact consistent with earlier days and the cast.
 - It moves the story forward the way today's outline says, at the pace of its act.
 - Its main mission needs German to solve (ask, explain, book, apologise, persuade), and the side missions are small and concrete.
-- The opening is three to six lines of dialogue that set the scene and end on a question to him. German at A2 level: sentences of at most twelve words, everyday words, and it uses at least half of today's target words naturally. No English in the German field, not even in brackets.
+- The opening is three to six lines of dialogue that set the scene and end on a question to him. German at A2 level: sentences of at most fourteen words, everyday words, and it uses at least half of today's target words naturally. No English in the German field, not even in brackets.
 - `npc_brief_en` tells the actor who plays `npc_id` how to behave in the live conversation that follows: mood, what they want, what they hide, how to steer him toward the mission.
 - It ends on a turn that makes him want tomorrow.
 - It stays warm, funny, tasteful and true to life in Germany.

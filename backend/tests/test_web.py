@@ -134,6 +134,26 @@ class TestApi(unittest.TestCase):
             assert res["teil"] == teil
             assert "data" in res
 
+    def test_a_locked_day_is_refused_and_not_opened(self) -> None:
+        assert self.client.get("/api/story?day=0").status_code == 404
+        assert self.client.get("/api/story?day=61").status_code == 404
+        locked = self.client.get("/api/story?day=4")
+        assert locked.status_code == 409
+        said = self.client.post("/api/story/say", json={"text": "Hello", "day": 4})
+        assert said.status_code == 409
+        replied = self.client.post("/api/story/reply", json={"day": 4})
+        assert replied.status_code == 409
+
+        opened = self.client.get("/api/story")
+        assert opened.status_code == 200
+        assert opened.json()["day_number"] == 1
+        assert self.client.get("/api/story?day=2").status_code == 409
+
+        conn = connect()
+        days = [row[0] for row in conn.execute("SELECT day_number FROM story_day")]
+        conn.close()
+        assert days == [1]
+
     def test_lesen_and_hoeren_teile(self) -> None:
         # The stub model has nothing queued, so every generation fails and the
         # routes must fall back to their fixed material.
