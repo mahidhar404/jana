@@ -87,9 +87,10 @@ committed.
 
 ## Checks at ship
 
-- Python tests pass with coverage at or above 80%.
-- Ruff and pyright are clean under the course rule set.
-- The web app type-checks and builds into `backend/static/app/`.
+Re-run on 4 December 2026 at `e6738fb` (title_de lexicon gate + ship review):
+
+- `npm run check`: ruff format/check clean, pyright 0 errors, **326 passed**, coverage **83.79%** (≥80%).
+- Web: `tsc --noEmit` and Vite build into `backend/static/app/`.
 - Lefthook refuses a commit that skips the checks.
 
 ## What deliberately was not done
@@ -102,20 +103,20 @@ committed.
 
 ## Smoke test
 
-Hit on 4 December 2026 against the running app at `http://127.0.0.1:8420`
-(uvicorn pid 1194, reused, no reload). `storyplan.all_days()` is 60. Frontend
-sources were not newer than `backend/static/app/`, so the Vite bundle was
-not rebuilt.
+Re-hit on 4 December 2026 against the running app at `http://127.0.0.1:8420`
+(uvicorn pid 1194, started earlier the same day from the Desktop tree, no
+reload). Chroma present under `data/chroma/`. After `npm run check` the Vite
+bundle was rebuilt on this commit.
 
 | Request | Result |
 |---|---|
-| `GET /api/health` | 200. DeepSeek up (`deepseek-chat`); Gemma down |
+| `GET /api/health` | 200. DeepSeek up (`deepseek:deepseek-chat`); Gemma down |
 | `GET /api/journey` | 200. 60 days, 6 acts, all `written`. Today is day 1 with a non-empty mission. 59 locked days have empty missions |
 | `GET /api/journey/day/1` | 200. Mission present. Eight activities (episode through due) |
-| `GET /api/journey/day/30` and `/60` | 200. Locked, empty mission, no activities |
-| `GET /api/codex` | 200. 13 bible people (Frau Schulz … Priya Nair) and 16 places (Flughafen BER … Standesamt Mitte). Unmet entries stay locked |
+| `GET /api/journey/day/30` and `/60` | 200. Locked, empty mission |
+| `GET /api/codex` | 200. 13 bible people (Frau Schulz …) and 16 places (Flughafen BER …). Unmet entries stay locked |
 | `GET /api/story?day=1` | 200. Mission, title, NPC, and turns. No 500 |
-| `GET /api/storyline` | 200. `days_written` 60, mean score 0.7983 |
-| `GET /` | 200. Built index, title *Jana — India → Berlin* |
+| `GET /api/storyline` | 200. `days_written` 60, mean score 0.8069 |
+| `GET /` | 200. Built index |
 
-No journey / codex / story wiring bugs were found; nothing in the app was changed.
+No journey / codex / story wiring bugs were found.
