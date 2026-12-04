@@ -103,7 +103,7 @@ export function Flashcards({ day }: { day?: number }) {
            onKeyDown={(e) => { if (e.key === "Enter" && canFlip) setFlipped(true); }}
            role="button" tabIndex={0}>
         <div className="card__face card__front">
-          <div className="card__word">{card.lemma}</div>
+          <div className="card__word" lang="de">{card.lemma}</div>
           <button type="button" className="card__speak"
                   onClick={(e) => { e.stopPropagation(); void speak(card.lemma, { rate: 0.8 }); }}>
             ▶
@@ -116,7 +116,7 @@ export function Flashcards({ day }: { day?: number }) {
         </div>
         <div className="card__face card__back">
           {glyph ? <div className="card__glyph">{glyph}</div> : null}
-          <div className="card__word">
+          <div className="card__word" lang="de">
             {card.gender ? <span className="card__art">{card.gender}</span> : null}
             {card.lemma}
           </div>

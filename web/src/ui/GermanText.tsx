@@ -20,7 +20,7 @@ export function GermanText({
   if (!text) return null;
   const parts = String(text).split(TOKEN);
   return (
-    <Tag className={`de ${inherit ? "de--inherit" : ""} ${className}`}>
+    <Tag lang="de" className={`de ${inherit ? "de--inherit" : ""} ${className}`}>
       {parts.map((part, index) =>
         index % 2 === 1 ? (
           <Tok key={index} word={part} onWord={onWord} />

@@ -77,7 +77,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             </button>
           ) : null}
           {health ? (
-            <span>
+            <span className="topbar__models">
               <span className={`dot ${health.deepseek.up ? "dot--on" : "dot--off"}`} />
               {copy.status.remote}
               <span style={{ marginLeft: 12 }} />
@@ -99,6 +99,7 @@ export function Shell({ children }: { children: React.ReactNode }) {
             <motion.button key={item.name} type="button" variants={dealChild}
                            transition={maybe(spring)}
                            className={`dock__btn ${active === item.name ? "is-active" : ""}`}
+                           aria-current={active === item.name ? "page" : undefined}
                            onClick={(e) => { e.stopPropagation(); go({ name: item.name }); }}>
               <span className="dock__icon">{item.icon}</span>
               <span className="dock__label">{item.label}</span>
